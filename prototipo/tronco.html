@@ -4,12 +4,12 @@
 <div><label><input type="radio" name="v" value="completo" checked> Personagem completo</label><label><input type="radio" name="v" value="semcab"> Sem cabeça (pescoço, ombros, tronco)</label>
 <label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label></div>
 <canvas id="c" width="1500" height="520"></canvas>
-<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="lenhador.js"></script><script src="lenhador_cabeca.js"></script><script src="lenhador_tronco.js"></script>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="anatomia_f42b.js"></script><script src="lenhador.js"></script><script src="lenhador_cabeca.js"></script><script src="lenhador_tronco_f42b.js"></script>
 <script>
 function desenhar(){
   var v=document.querySelector('input[name=v]:checked').value,q=document.querySelector('input[name=q]:checked').value,c=document.getElementById('c').getContext('2d'),K=2.6,t0=performance.now();
   c.fillStyle='#6fb55a';c.fillRect(0,0,1500,520);c.fillStyle='#fff';c.font='bold 14px sans-serif';
-  var L=[['original',function(){return lenhadorNovo(0)}],['cabeça 4.2A.1',function(){return lenhadorCabeca(0)}],['tronco padrão',function(){return lenhadorTronco(0,{corpo:CORPOS_TRONCO.padrao,semCabeca:v=='semcab'})}],['robusto',function(){return lenhadorTronco(0,{corpo:CORPOS_TRONCO.robusto,semCabeca:v=='semcab'})}],['esguio',function(){return lenhadorTronco(0,{corpo:CORPOS_TRONCO.esguio,semCabeca:v=='semcab'})}]];
+  var L=[['original',function(){return lenhadorNovo(0)}],['cabeça 4.2A.1',function(){return lenhadorCabeca(0)}],['tronco padrão',function(){return lenhadorTronco42B(0,{corpo:CORPOS_TRONCO42B.padrao,semCabeca:v=='semcab'})}],['robusto',function(){return lenhadorTronco42B(0,{corpo:CORPOS_TRONCO42B.robusto,semCabeca:v=='semcab'})}],['esguio',function(){return lenhadorTronco42B(0,{corpo:CORPOS_TRONCO42B.esguio,semCabeca:v=='semcab'})}]];
   L.forEach(function(it,i){if(v=='semcab'&&i<2)return;var s=it[1](),r=Pintor.renderizar(s,{qualidade:q});c.drawImage(r,4+i*298,24,r.width/r.escala*K,r.height/r.escala*K);c.fillText(it[0],8+i*298,16);});
   document.getElementById('info').textContent='Renderizado em '+(performance.now()-t0).toFixed(0)+' ms ('+q+')';
 }

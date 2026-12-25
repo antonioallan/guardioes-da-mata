@@ -1,0 +1,19 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lenhador: tronco refinado (fase 4.2B.1)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}canvas{max-width:99vw;background:#6fb55a}small{display:block;margin:4px 12px}label{margin:0 6px}</style></head><body>
+<h3>Antes (4.2B) × depois (4.2B.1): ombro frontal, pinceladas da camisa, pescoço e clavículas</h3><small id="info">Gerando...</small>
+<div><label><input type="radio" name="v" value="completo" checked> Personagem completo</label><label><input type="radio" name="v" value="semcab"> Sem cabeça</label>
+<label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label></div>
+<canvas id="c" width="1500" height="380"></canvas>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="anatomia_f42b.js"></script><script src="lenhador.js"></script><script src="lenhador_cabeca.js"></script><script src="lenhador_tronco_f42b.js"></script><script src="lenhador_tronco.js"></script>
+<script>
+function desenhar(){
+  var v=document.querySelector('input[name=v]:checked').value,q=document.querySelector('input[name=q]:checked').value,c=document.getElementById('c').getContext('2d'),K=2.6,t0=performance.now(),sc=v=='semcab';
+  c.fillStyle='#6fb55a';c.fillRect(0,0,1500,380);c.fillStyle='#fff';c.font='bold 14px sans-serif';
+  [['padrao','padrão'],['robusto','robusto'],['esguio','esguio']].forEach(function(cp,r){
+    [['4.2B',function(){return lenhadorTronco42B(0,{corpo:CORPOS_TRONCO42B[cp[0]],semCabeca:sc})}],['4.2B.1',function(){return lenhadorTronco(0,{corpo:CORPOS_TRONCO[cp[0]],semCabeca:sc})}]].forEach(function(it,i){
+      var s=it[1](),rr=Pintor.renderizar(s,{qualidade:q}),x=8+i*350+r*0,y=24+r*340; c.drawImage(rr,8+i*245+r*500,24,rr.width/rr.escala*K*0.8,rr.height/rr.escala*K*0.8); c.fillText(it[0]+' '+cp[1],12+i*245+r*500,16);
+    });});
+  document.getElementById('info').textContent='Renderizado em '+(performance.now()-t0).toFixed(0)+' ms ('+q+')';
+}
+document.querySelectorAll('input').forEach(function(r){r.addEventListener('change',desenhar)});desenhar();
+</script></body></html>

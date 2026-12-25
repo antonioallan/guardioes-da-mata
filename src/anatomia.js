@@ -258,19 +258,23 @@ var Anatomia = (function () {
     suav(Ms);
     // ---- ombro: contorno em torno da raiz do braço (rx,ry,R): trapézio→acrômio→deltoide, borda delto-peitoral sobre o tórax ----
     function ombro(sg, rx, ry, R) {
-      var N = [xc + sg * nb, y(yN)], T = [rx + sg * (-0.05 * R), ry - R - 1.0], pts = [
-        { p: N, tag: 'pescoco' }, { p: [(N[0] * 0.5 + T[0] * 0.5), Math.min(N[1], T[1]) - 0.2 - 0.5 * vt], tag: 'trapezio' }, { p: T, tag: 'acromio' },
-        { p: [rx + sg * (R + 0.9) * 0.78, ry - (R + 0.9) * 0.62], tag: 'deltoide' }, { p: [rx + sg * (R + 1.0), ry + 1.0] }, { p: [rx + sg * R * 0.62, ry + R * 1.05] },
-        { p: [rx - sg * R * 0.7, ry + R * 0.95], tag: 'axilaAnterior' }, { p: [rx - sg * R * 1.15, ry + R * 0.05], tag: 'sulcoDeltoPeitoral' }, { p: [rx - sg * R * 1.0, ry - R * 0.95] }];
-      pts.forEach(function (q) { q.tipo = 'liso'; });
-      if (sg < 0) { /* ordem consistente (horário) */ pts.reverse(); }
+      // 4.2B.1: trapézio quase reto até um acrômio definido (junta), deltoide achatado em planos (topo → face lateral → inserção) e transição discreta com o peitoral
+      var N = camisa.maisProximo(xc + sg * (nb + 3.2), y(yN)).p, T = [rx - sg * 0.06 * R, ry - R - 0.9], rr = R + 0.8, mid = [(N[0] + T[0]) / 2, (N[1] + T[1]) / 2 - 0.2 * vt], pts = [
+        { p: N, tag: 'pescoco' }, { p: mid, tag: 'trapezio' }, { p: T, tag: 'acromio', tipo: 'junta', ti: 0.75, to: 0.75 },
+        { p: [rx + sg * rr * 0.74, ry - rr * 0.67], tag: 'deltoide' }, { p: [rx + sg * (R + 0.4), ry + 0.3 * R], tag: 'deltoideLateral' }, { p: [rx + sg * R * 0.7, ry + R * 1.05], tag: 'insercaoDeltoide' },
+        { p: [rx - sg * R * 0.5, ry + R * 0.92], tag: 'axilaAnterior' }, { p: [rx - sg * R * 1.0, ry + R * 0.12], tag: 'bordaDeltoPeitoral' }, { p: [N[0] - sg * 2.4, N[1] + 3.2], tag: 'ombroInterno' }];
+      pts.forEach(function (q) { q.tipo = q.tipo || 'liso'; });
+      if (sg < 0) pts.reverse();
       var ct = new Contorno(pts, { tens: 0.5 }), ms = [
-        { tipo: 'cupula', c: [rx + sg * 0.42 * R, ry - 0.1 * R], r: [0.8 * R, 0.78 * R], h: 2.2, exp: 2 }, // deltoide lateral
-        { tipo: 'cupula', c: [rx - sg * 0.38 * R, ry + 0.42 * R], r: [0.62 * R, 0.7 * R], rot: -sg * 0.4, h: 1.5, exp: 2 }, // deltoide anterior
-        { tipo: 'plano', c: [rx + sg * 0.05 * R, ry - 0.8 * R], r: [0.65 * R, 0.3 * R], rot: 0, g: [sg * 0.16, 0] }, // plano do acrômio
-        { tipo: 'crista', a: [N[0] - sg * 0.5, N[1] + 0.8], b: [T[0], T[1] + 1.6], r0: 3.0, r1: 2.8, h0: 1.4 * vt, h1: 1.2 * vt, exp: 2 }, // trapézio
-        { tipo: 'cupula', c: [rx - sg * 0.78 * R, ry + 0.2 * R], r: [0.3 * R, 0.8 * R], h: -0.8, exp: 2 }]; // sulco delto-peitoral (côncavo)
-      var f = ct.compilar(); return { contorno: ct, forma: f, massas: suav(ms) };
+        { tipo: 'cupula', c: [rx + sg * 0.5 * R, ry + 0.05 * R], r: [0.66 * R, 0.78 * R], rot: sg * 0.35, h: 1.3, exp: 2.4 }, // deltoide lateral (mais baixo e alongado ao longo do braço)
+        { tipo: 'cupula', c: [rx - sg * 0.28 * R, ry + 0.38 * R], r: [0.55 * R, 0.62 * R], rot: -sg * 0.4, h: 0.9, exp: 2.4 }, // deltoide anterior
+        { tipo: 'plano', c: [rx + sg * 0.12 * R, ry - 0.78 * R], r: [0.8 * R, 0.4 * R], rot: sg * 0.2, g: [sg * 0.14, 0.05], pena: 1 }, // plano superior do acrômio/trapézio
+        { tipo: 'plano', c: [rx + sg * 0.78 * R, ry + 0.25 * R], r: [0.34 * R, 0.8 * R], rot: 0, g: [sg * 0.22, 0], pena: 1 }, // face lateral do deltoide (vira para fora)
+        { tipo: 'crista', a: [N[0] - sg * 0.2, N[1] + 0.8], b: [T[0], T[1] + 1.8], r0: 3.6, r1: 3.3, h0: 1.1 * vt, h1: 0.9 * vt, exp: 2 }, // trapézio
+        { tipo: 'cupula', c: [rx - sg * 0.7 * R, ry + 0.3 * R], r: [0.7 * R, 1.0 * R], h: -0.12, exp: 3 }]; // transição delto-peitoral (rampa larga e quase imperceptível: o sulco vem do contorno, não de uma vala)
+      // zona anatômica para as pinceladas: o traço não passa do ombro para o braço
+      function zona(x, yv) { var d = Math.hypot(x - rx, yv - ry); return d < 1.25 * R ? 1 : 2; }
+      var f = ct.compilar(); return { contorno: ct, forma: f, massas: suav(ms), zona: zona };
     }
     // ---- pescoço: coluna com SCM, trapézio, fossa e V da gola ----
     var pc = P.comprimentoPescoco, yTop = (o.topoPescoco === undefined ? -86 : o.topoPescoco) - pc;
@@ -279,17 +283,19 @@ var Anatomia = (function () {
       { p: [xs + 4.6, y(-71.8)], tag: 'claviculaD' }, { p: [xs + nb + 3.4, y(-77.6)], tag: 'trapezioD' }, { p: [xs + 6.5, y(-81.5)], tag: 'pescocoD' }, { p: [xs + 6.9, y(yTop)], tag: 'baseCranioD' }], { tens: 0.5 });
     var pm = [];
     [-1, 1].forEach(function (sg) {
-      pm.push({ tipo: 'crista', a: [xs + sg * 5.6, y(-85)], b: [xs + sg * 1.4, y(-72)], r0: 2.2, r1: 2.6, h0: 1.3, h1: 0.15, exp: 2 }); // esternocleidomastóideo (afina até a fúrcula)
-      pm.push({ tipo: 'cupula', c: [xs + sg * 5.6, y(-74.7)], r: [6.4, 3.0], rot: sg * -0.12, h: 0.4, exp: 2.6 }); // clavícula (volume longo e baixo)
-      pm.push({ tipo: 'cupula', c: [xs + sg * 6.0, y(-77)], r: [4.0, 2.8], h: -0.5, exp: 2 }); // fossa supraclavicular
+      pm.push({ tipo: 'crista', a: [xs + sg * 5.9, y(-85.5)], b: [xs + sg * 1.3, y(-71.5)], r0: 2.3, r1: 3.0, h0: 1.9, h1: 0.2, exp: 2 }); // esternocleidomastóideo (afina até a fúrcula)
+      pm.push({ tipo: 'crista', a: [xs + sg * 1.7, y(-73.9)], b: [xs + sg * 10.2, y(-75.6)], r0: 3.0, r1: 3.4, h0: 0.8, h1: 0.2, exp: 2.2 }); // clavícula: parte do esterno e se perde no ombro
+      pm.push({ tipo: 'cupula', c: [xs + sg * 6.0, y(-77)], r: [4.4, 3.2], h: -0.42, exp: 2 }); // fossa supraclavicular
       pm.push({ tipo: 'plano', c: [xs + sg * 8.2, y(-79.5)], r: [4, 3.5], rot: 0, g: [-sg * 0.25, 0.2] }); // inclinação do trapézio
     });
     pm.push({ tipo: 'cupula', c: [xs, y(-83)], r: [3.2, 4.2], h: 1.0, exp: 2 }); // plano anterior do pescoço
     pm.push({ tipo: 'cupula', c: [xs, y(-76.6)], r: [2.8, 2.0], h: -0.45, exp: 2 }); // fossa jugular
     suav(pm); var peS = pesc.compilar();
     function flap(sg) { var a = pesc.marco(sg < 0 ? 'pescocoE' : 'pescocoD'), b = pesc.marco(sg < 0 ? 'trapezioE' : 'trapezioD'), c = pesc.marco(sg < 0 ? 'claviculaE' : 'claviculaD'), v = pesc.marco('V');
-      var pts = [[a[0] + sg * 0.2, a[1] - 0.6], [b[0] + sg * 2.6, b[1] - 0.9], [c[0] + sg * 2.8, c[1] + 0.4], [v[0] + sg * 0.6, v[1] + 1.8], [v[0] + sg * 0.2, v[1] + 0.2], [c[0] + sg * 0.2, c[1] - 0.3], [b[0] + sg * 0.1, b[1] - 0.3]]; return new Contorno(pts.map(function (q) { return { p: q }; }), { tens: 0.4 }).compilar(); }
-    return { par: P, camisa: camisa, massasCamisa: Ms, formaCamisa: camisa.compilar(), ombro: ombro, pescoco: pesc, formaPescoco: peS, massasPescoco: pm, gola: [flap(-1), flap(1)], marcos: camisa.marcos(), xs: xs, xc: xc, dyCabeca: -pc, nb: nb };
+      var pts = [[a[0] + sg * 0.8, Math.max(a[1] - 0.6, y(yN) + 0.1)], [b[0] + sg * 2.6, b[1] - 0.9], [c[0] + sg * 2.8, c[1] + 0.4], [v[0] + sg * 0.6, v[1] + 1.8], [v[0] + sg * 0.2, v[1] + 0.2], [c[0] + sg * 0.2, c[1] - 0.3], [b[0] + sg * 0.1, b[1] - 0.3]]; return new Contorno(pts.map(function (q) { return { p: q }; }), { tens: 0.4 }).compilar(); }
+    // zonas anatômicas (para pinceladas): lado do esterno × faixa vertical (tórax alto, peito, costelas, abdômen, quadril) × flanco
+    function zonaCamisa(x, yv) { var dx = x - xs, lado = dx < -1.2 ? -1 : dx > 1.2 ? 1 : 0, banda = yv < y(-70) ? 0 : yv < y(-62) ? 1 : yv < y(-51) ? 2 : yv < y(-40) ? 3 : 4, flanco = Math.abs(dx) > ht * 0.7 ? 1 : 0; return (lado + 1) * 100 + banda * 10 + flanco; }
+    return { par: P, camisa: camisa, massasCamisa: Ms, formaCamisa: camisa.compilar(), ombro: ombro, pescoco: pesc, formaPescoco: peS, massasPescoco: pm, gola: [flap(-1), flap(1)], zonaCamisa: zonaCamisa, marcos: camisa.marcos(), xs: xs, xc: xc, dyCabeca: -pc, nb: nb };
   }
 
   // ---------------------------------------------------------------- peça

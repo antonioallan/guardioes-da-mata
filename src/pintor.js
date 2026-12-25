@@ -371,7 +371,7 @@ var Pintor = (function () {
       // metal plano: placa com platô e chanfro (em vez de cúpula). Auto: metal fino (vol<=0,6) salvo plano:false; explícito: plano:{bisel,inclina,horizonte,brilho}
       var plano = pt.plano !== undefined ? pt.plano : (pt.mat === 'metal' && pt.vol !== undefined && pt.vol <= 0.6), PLTa = null;
       if (plano) { pt._pl = plano === true ? {} : plano; pt._cx = (mk.bx0 + mk.bx1) / 2; pt._cy = (mk.by0 + mk.by1) / 2; pt._ext = Math.max(mk.bx1 - mk.bx0, mk.by1 - mk.by0) / 2 || 1; } else pt._pl = null;
-      var vol = (pt.vol === undefined ? 1 : pt.vol) * rad * 0.95, hb = (pt.soloAltura || pt.relevo) ? 0 : Math.min(vol * 0.45, 2.4 * S), hmax = 0, q;
+      var vol = (pt.vol === undefined ? 1 : pt.vol) * rad * 0.95, hb = (pt.soloAltura || pt.relevo) ? 0 : Math.min(vol * 0.45, 2.4 * S) * (pt.chanfro === undefined ? 1 : pt.chanfro), hmax = 0, q;
       for (q = 0; q < RN; q++) if (Zb[q] > hmax) hmax = Zb[q];
       var Z = new Float32Array(RN), dob = pt.dobras, cd = dob ? Math.cos(dob.ang) : 0, sd = dob ? Math.sin(dob.ang) : 0;
       for (q = 0; q < RN; q++) {
@@ -453,15 +453,16 @@ var Pintor = (function () {
     tecido: [6.4, 22, 5.4, 0.24], pele: [8, 18, 7, 0.2], couro: [5.2, 12, 3.2, 0.36], metal: [7.5, 28, 1.7, 0.45], madeira: [5.6, 26, 2.5, 0.38],
     pedra: [6, 10, 4, 0.3], cristal: [8.5, 15, 1.9, 0.34], cabelo: [3.4, 28, 1.8, 0.42], agua: [9.5, 17, 2.8, 0.22]
   };
-  function tracar(C, p, x, y, len, passo, d0, coMin) {
-    var fac0 = C.partes[p].mat === 'cristal' ? C.FAC[Math.round(y) * C.W + Math.round(x)] : -1, FAC = C.FAC, W = C.W, Hh = C.H, ID = C.ID, DL = C.DL, FX = C.FX, FY = C.FY, pts = [[x, y]], dir, sinal, cx0, cy0, ang, ult = null;
+  function tracar(C, p, x, y, len, passo, d0, coMin, op) {
+    var fac0 = C.partes[p].mat === 'cristal' ? C.FAC[Math.round(y) * C.W + Math.round(x)] : -1, FAC = C.FAC, W = C.W, Hh = C.H, ID = C.ID, DL = C.DL, FX = C.FX, FY = C.FY, pts = [[x, y]], dir, sinal, cx0, cy0, ang, ult = null, tolDL = op && op.dlTol || 0.3, jt = op && op.jit || 0, zn = op && op.zona, z0 = zn ? zn(x / C.S - C.spec.ox, y / C.S - C.spec.oy) : 0;
     for (dir = -1; dir <= 1; dir += 2) {
       cx0 = x; cy0 = y; ult = null; var lado = [];
       for (var k = 0; k < len / passo; k++) {
         var ix = Math.round(cx0), iy = Math.round(cy0); if (ix < 1 || iy < 1 || ix >= W - 1 || iy >= Hh - 1) break; var ii = iy * W + ix;
-        if (ID[ii] !== p + 1 || Math.abs(DL[ii] - d0) > 0.3 || (fac0 >= 0 && FAC[ii] !== fac0)) break;
+        if (ID[ii] !== p + 1 || Math.abs(DL[ii] - d0) > tolDL || (fac0 >= 0 && FAC[ii] !== fac0)) break;
+        if (zn && zn(cx0 / C.S - C.spec.ox, cy0 / C.S - C.spec.oy) !== z0) break; // o traço não atravessa regiões anatômicas diferentes
         var fx = FX[ii], fy = FY[ii], m = Math.sqrt(fx * fx + fy * fy); if (m < coMin) break;
-        ang = 0.5 * Math.atan2(fy, fx); var ux = Math.cos(ang), uy = Math.sin(ang);
+        ang = 0.5 * Math.atan2(fy, fx) + jt; var ux = Math.cos(ang), uy = Math.sin(ang);
         if (ult) { if (ux * ult[0] + uy * ult[1] < 0) { ux = -ux; uy = -uy; } } else { ux *= dir; uy *= dir; }
         ult = [ux, uy]; cx0 += ux * passo; cy0 += uy * passo; lado.push([cx0, cy0]);
       }
@@ -496,10 +497,10 @@ var Pintor = (function () {
       for (var gy = b2[1]; gy <= b2[3]; gy += sp) for (var gx = b2[0]; gx <= b2[2]; gx += sp) {
         var x0 = Math.round(gx + (rnd() - 0.5) * sp * 0.9), y0 = Math.round(gy + (rnd() - 0.5) * sp * 0.9); if (x0 < 1 || y0 < 1 || x0 >= W - 1 || y0 >= Hh - 1) continue;
         var ii = y0 * W + x0; if (ID[ii] !== p + 1 || C.CS[ii] > 0.14) continue; var d0 = DL[ii];
-        var l = len * (0.6 + rnd() * 0.8), pts = tracar(C, p, x0, y0, l, Math.max(1.6, k * 2), d0, 0.14); if (pts.length < 4) continue;
+        var l = len * (0.6 + rnd() * 0.8), po = pt.pincelOpt, op = po ? { zona: po.zona, dlTol: po.dlTol, jit: (rnd() - 0.5) * (po.jit || 0) } : null; if (po && po.len) l *= po.len; var pts = tracar(C, p, x0, y0, l, Math.max(1.6, k * 2), d0, 0.14, op); if (pts.length < 4) continue;
         // o traço reforça a forma: clareia e esquenta no lado iluminado, escurece e esfria na sombra
         var tone = d0 > 0.6 ? 0.14 * (d0 - 0.6) / 0.4 : d0 < 0.4 ? -0.2 * (0.4 - d0) / 0.4 : (rnd() - 0.5) * 0.04;
-        riscar(C, pts, wd * (0.75 + rnd() * 0.5), alp * (0.75 + rnd() * 0.5), tone + (rnd() - 0.5) * 0.04, null);
+        riscar(C, pts, wd * (0.75 + rnd() * 0.5), alp * (po && po.alfa || 1) * (0.75 + rnd() * 0.5), tone + (rnd() - 0.5) * 0.04, null);
       }
     }
     cx.restore();
@@ -522,9 +523,9 @@ var Pintor = (function () {
         var x0 = Math.round(gx + (rnd() - 0.5) * sp), y0 = Math.round(gy + (rnd() - 0.5) * sp); if (x0 < 1 || y0 < 1 || x0 >= W - 1 || y0 >= Hh - 1) continue;
         var ii = y0 * W + x0; if (ID[ii] !== p + 1 || DL[ii] < thr || C.CS[ii] > 0.1) continue;
         if (mate && (DL[ii] > 0.94 || C.CVB[ii] > -0.015)) continue;
-        var pts = tracar(C, p, x0, y0, len * (0.7 + rnd() * 0.6), Math.max(1.6, k * 2), DL[ii], 0.2); if (pts.length < 3) continue;
+        var po = pt.pincelOpt, op = po ? { zona: po.zona, dlTol: po.dlTol, jit: (rnd() - 0.5) * (po.jit || 0) } : null, pts = tracar(C, p, x0, y0, len * (0.7 + rnd() * 0.6) * (po && po.realceLen || 1), Math.max(1.6, k * 2), DL[ii], 0.2, op); if (pts.length < 3) continue;
         var q = (DL[ii] - thr) / (1 - thr + 1e-3), mx = (pt.mat === 'metal' || pt.mat === 'cristal' ? 0.45 : 0.22) + 0.4 * q;
-        if (mate) riscar(C, pts, wd * (0.8 + rnd() * 0.4), 0.17 * (0.7 + 0.6 * q), 0.22 + 0.16 * q, [1.0, 0.9, 0.76], true);
+        if (mate) riscar(C, pts, wd * (0.8 + rnd() * 0.4), 0.17 * (po && po.realceAlfa || 1) * (0.7 + 0.6 * q), 0.22 + 0.16 * q, [1.0, 0.9, 0.76], true);
         else riscar(C, pts, wd * (0.7 + rnd() * 0.6), rc[4] * (0.7 + 0.5 * q), mx, [1.0, 0.96, 0.86]);
       }
     }

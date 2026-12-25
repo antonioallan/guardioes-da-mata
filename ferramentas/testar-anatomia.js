@@ -80,7 +80,14 @@ const mqc = tr0.camisa.metricas(); t('silhueta da camisa: sem quinas e curvatura
 [tr0, trR, trE].forEach((T, i) => { const J = JSON.stringify(T.massasCamisa.concat(T.massasPescoco)); t('massas finitas (' + i + ')', J.indexOf('null') < 0 && J.indexOf('NaN') < 0); });
 // ombro: contorno começa exatamente no pescoço da camisa (continuidade) e cobre o topo do braço (sem "bola" aparente)
 [[-1, -23, -68, 9], [1, 20, -70, 9.5], [-1, -26, -68, 9], [1, 23, -70, 9.5]].forEach(([sg, rx, ry, R], i) => { const o = tr0.ombro(sg, rx, ry, R), pD = sg < 0 ? tr0.marcos.pescocoE : tr0.marcos.pescocoD, pt = o.contorno.marco('pescoco');
-  t('ombro ' + i + ': inicia no pescoço da camisa', Math.hypot(pt[0] - pD[0], pt[1] - pD[1]) < 1e-9);
+  t('ombro ' + i + ': inicia sobre a linha do trapézio da camisa (continuidade da silhueta)', tr0.camisa.maisProximo(pt[0], pt[1]).d < 0.2 && Math.abs(pt[0]) < 14);
   t('ombro ' + i + ': cobre o topo e o lado externo do braço', o.contorno.contem(rx, ry - R - 0.3) && o.contorno.contem(rx + sg * (R * 0.7), ry - R * 0.62) && o.contorno.metricas().quinas <= 4); });
 t('ombro mais largo (robusto) fica mais alto e largo que o esguio no acrômio', trR.marcos.acromioD[0] > trE.marcos.acromioD[0]);
+// ---- Fase 4.2B.1: zonas de pincelada, ombro achatado, pescoço sem terminações abruptas ----
+t('zonas da camisa: separam esterno, faixas e flancos', tr0.zonaCamisa(-8, -66) !== tr0.zonaCamisa(14, -66) && tr0.zonaCamisa(3 + 6, -66) !== tr0.zonaCamisa(3 + 6, -47) && tr0.zonaCamisa(3 + 6, -47) !== tr0.zonaCamisa(3 + 21, -47) && tr0.zonaCamisa(9, -66) === tr0.zonaCamisa(10, -65.5));
+[[-1, -23, -67, 8.6], [1, 20, -68.5, 8.8]].forEach(([sg, rx, ry, R], i) => { const o = tr0.ombro(sg, rx, ry, R); t('ombro refinado ' + i + ': zona separa ombro e braço', o.zona(rx, ry) === 1 && o.zona(rx + sg * 4 * R, ry + 2 * R) === 2);
+  const topo = o.contorno.marco('acromio'); t('ombro refinado ' + i + ': acrômio acima do círculo do braço (sem bola)', topo[1] < ry - R - 0.5);
+  t('ombro refinado ' + i + ': linha do trapézio quase reta (queda < 3,5 unid. do pescoço ao acrômio)', Math.abs(topo[1] - o.contorno.marco('pescoco')[1]) < 3.5, [topo[1], o.contorno.marco('pescoco')[1]]); });
+t('pescoço: cristas (SCM, clavícula) afinam até <= 30% da altura inicial', tr0.massasPescoco.filter(m => m.tipo === 'crista').every(m => m.h1 <= 0.3 * m.h0 + 1e-9) && tr0.massasPescoco.filter(m => m.tipo === 'crista').length >= 4);
+t('gola não sobe acima da linha do ombro (sem bico)', tr0.gola.every(g => g.caixa[1] + 2 >= -79.3 - 0.5));
 console.log(ok + ' ok / ' + falhas + ' falhas'); process.exit(falhas ? 1 : 0);
