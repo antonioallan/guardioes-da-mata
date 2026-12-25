@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lenhador: braços anatômicos (fase 4.2C)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}canvas{max-width:99vw;background:#6fb55a}small{display:block;margin:4px 12px}label{margin:0 6px}</style></head><body>
+<h3>Original · tronco 4.2B.1 · braços anatômicos 4.2C (padrão / robusto / esguio)</h3><small id="info">Gerando...</small>
+<div><label><input type="radio" name="v" value="completo" checked> Personagem completo</label><label><input type="radio" name="v" value="semcab"> Sem cabeça</label><label><input type="radio" name="v" value="bt"> Braço de trás (zoom)</label><label><input type="radio" name="v" value="bf"> Braço da frente (zoom)</label><label><input type="radio" name="v" value="cot"> Cotovelo/antebraço (zoom)</label>
+<label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label></div>
+<canvas id="c" width="1500" height="560"></canvas>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="lenhador.js"></script><script src="lenhador_cabeca.js"></script><script src="lenhador_tronco.js"></script><script src="lenhador_bracos.js"></script>
+<script>
+function desenhar(){
+  var v=document.querySelector('input[name=v]:checked').value,q=document.querySelector('input[name=q]:checked').value,c=document.getElementById('c').getContext('2d'),t0=performance.now(),sc=v=='semcab';
+  c.fillStyle='#6fb55a';c.fillRect(0,0,1500,560);c.fillStyle='#fff';c.font='bold 14px sans-serif';
+  var L=[['original',function(){return lenhadorNovo(0)}],['4.2B.1',function(){return lenhadorTronco(0,{semCabeca:sc})}],['4.2C padrão',function(){return lenhadorBracos(0,{corpo:CORPOS_BRACOS.padrao,semCabeca:sc})}],['4.2C robusto',function(){return lenhadorBracos(0,{corpo:CORPOS_BRACOS.robusto,semCabeca:sc})}],['4.2C esguio',function(){return lenhadorBracos(0,{corpo:CORPOS_BRACOS.esguio,semCabeca:sc})}]];
+  var reg=v=='bt'?[-48,-90,40,60,7.6]:v=='bf'?[8,-90,40,60,7.6]:v=='cot'?[-42,-66,24,30,13]:null;
+  L.forEach(function(it,i){var s=it[1](),r=Pintor.renderizar(s,{qualidade:q});
+    if(reg){var w=reg[2]*reg[4],h=reg[3]*reg[4],x=4+i*(w+8);c.drawImage(r,(reg[0]+s.ox)*r.escala,(reg[1]+s.oy)*r.escala,reg[2]*r.escala,reg[3]*r.escala,x,24,w,h);c.fillText(it[0],x+4,16);}
+    else{c.drawImage(r,4+i*298,24,r.width/r.escala*2.6,r.height/r.escala*2.6);c.fillText(it[0],8+i*298,16);}});
+  document.getElementById('info').textContent='Renderizado em '+(performance.now()-t0).toFixed(0)+' ms ('+q+')';
+}
+document.querySelectorAll('input').forEach(function(r){r.addEventListener('change',desenhar)});desenhar();
+</script></body></html>

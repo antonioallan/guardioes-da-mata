@@ -110,8 +110,16 @@ var Anatomia = (function () {
     var capI = opc.capIni === undefined ? (this.cap.ini === undefined ? 0.9 : this.cap.ini) : opc.capIni, capF = opc.capFim === undefined ? (this.cap.fim === undefined ? 0.9 : this.cap.fim) : opc.capFim;
     var L = [], R = [], self = this; us.forEach(function (q) {
       var a = self.eixo(q[0]), w = self.largura(q[0]), nx = a.t[1], ny = -a.t[0];
-      L.push({ p: [a.p[0] + nx * w.e, a.p[1] + ny * w.e], tag: q[1] ? q[1] + '.e' : null, tipo: q[1] && self.jt.some(function (j) { return j.nome === q[1]; }) ? 'junta' : 'liso' }); R.push({ p: [a.p[0] - nx * w.d, a.p[1] - ny * w.d], tag: q[1] ? q[1] + '.d' : null, tipo: q[1] && self.jt.some(function (j) { return j.nome === q[1]; }) ? 'junta' : 'liso' });
+      L.push({ t: a.t, dA: a.v * st, p: [a.p[0] + nx * w.e, a.p[1] + ny * w.e], tag: q[1] ? q[1] + '.e' : null, tipo: q[1] && self.jt.some(function (j) { return j.nome === q[1]; }) ? 'junta' : 'liso' }); R.push({ t: a.t, dA: a.v * st, p: [a.p[0] - nx * w.d, a.p[1] - ny * w.d], tag: q[1] ? q[1] + '.d' : null, tipo: q[1] && self.jt.some(function (j) { return j.nome === q[1]; }) ? 'junta' : 'liso' });
     });
+    // dobras do lado interno de uma curva fechada: pontos que recuam ao longo do eixo são descartados (o contorno vira um vinco, não um laço auto-intersectante)
+    function semDobras(l) { // desfaz laços: se dois segmentos não adjacentes se cruzam, remove os pontos entre eles e fica só a interseção
+      var guard = 0, a, b;
+      function inter(p1, p2, p3, p4) { var d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0]); if (Math.abs(d) < 1e-12) return null; var t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d, u = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d; return (t > 0 && t < 1 && u > 0 && u < 1) ? [p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])] : null; }
+      var again = true; while (again && guard++ < 20) { again = false; for (a = 0; a < l.length - 3 && !again; a++) for (b = a + 2; b < l.length - 1; b++) { var x = inter(l[a].p, l[a + 1].p, l[b].p, l[b + 1].p); if (x) { l.splice(a + 1, b - a, { t: l[a].t, dA: l[a].dA, p: x, tipo: 'liso' }); again = true; break; } } }
+      return l;
+    }
+    L = semDobras(L); R = semDobras(R);
     function capa(u, f, ini) { // pontos da tampa (semi-elipse), do lado 'e' ao 'd' (fim) ou do 'd' ao 'e' (início)
       var a = self.eixo(u), w = self.largura(u), nx = a.t[1], ny = -a.t[0], out = [], k, fi, s, fw, dir = ini ? -1 : 1;
       for (k = 1; k <= 3; k++) { fi = Math.PI * k / 4; s = (w.e - w.d) / 2 + (w.e + w.d) / 2 * Math.cos(ini ? Math.PI - fi : fi); fw = dir * f * (w.e + w.d) / 2 * Math.sin(fi); out.push({ p: [a.p[0] + nx * s + a.t[0] * fw, a.p[1] + ny * s + a.t[1] * fw], tipo: 'liso' }); }
@@ -298,6 +306,53 @@ var Anatomia = (function () {
     return { par: P, camisa: camisa, massasCamisa: Ms, formaCamisa: camisa.compilar(), ombro: ombro, pescoco: pesc, formaPescoco: peS, massasPescoco: pm, gola: [flap(-1), flap(1)], zonaCamisa: zonaCamisa, marcos: camisa.marcos(), xs: xs, xc: xc, dyCabeca: -pc, nb: nb };
   }
 
+
+  // ---------------------------------------------------------------- Braco (fase 4.2C)
+  // Braço anatômico sobre Varredura: marcos anatômicos (ombro, inserção do deltoide, bíceps, tríceps, epicôndilos, olécrano, braquiorradial, flexores/extensores,
+  // punho) são pontos em coordenadas (u, v) do eixo e ORIENTAM as larguras assimétricas, os abaulados e as massas/planos. Mesma lógica para os dois braços; cada um recebe
+  // suas juntas (ombro, cotovelo, punho), o raio da raiz do ombro e a orientação (ant: lado do bíceps/flexores; post: lado do tríceps/olécrano/extensores; radial: lado do braquiorradial).
+  // Parâmetros (normalizados e limitados): volumeBraco, volumeBiceps, volumeTriceps, volumeAntebraco, larguraPunho, proporcaoBraco (posição do cotovelo entre ombro e punho).
+  var PAR_BRACO = { volumeBraco: 1, volumeBiceps: 1, volumeTriceps: 1, volumeAntebraco: 1, larguraPunho: 1, proporcaoBraco: 0.5 };
+  var LIM_BRACO = { volumeBraco: [0.5, 1.6], volumeBiceps: [0.4, 1.7], volumeTriceps: [0.4, 1.7], volumeAntebraco: [0.5, 1.6], larguraPunho: [0.8, 1.3], proporcaoBraco: [0.42, 0.58] };
+  function Braco(o) {
+    var P = {}, k; for (k in PAR_BRACO) P[k] = cl((o.par && o.par[k] !== undefined) ? o.par[k] : PAR_BRACO[k], LIM_BRACO[k][0], LIM_BRACO[k][1]);
+    var cfg = {}; for (k in { ant: 1, post: 1, radial: 1, mangaFim: 1, folga: 1 }) cfg[k] = (o.cfg && o.cfg[k] !== undefined) ? o.cfg[k] : { ant: 'e', post: 'd', radial: 'd', mangaFim: 0.72, folga: 1.1 }[k];
+    var J0 = o.J[0], J2 = o.J[2], q = P.proporcaoBraco - 0.5, J1 = [o.J[1][0] + q * (J2[0] - J0[0]), o.J[1][1] + q * (J2[1] - J0[1])], R = o.R, rs = R / 8.6, vb = P.volumeBraco, vbi = vb * P.volumeBiceps, vtr = vb * P.volumeTriceps, va = P.volumeAntebraco, wp = P.larguraPunho;
+    var S = function (lado) { return lado === 'e' ? 1 : -1; }, ant = S(cfg.ant), post = S(cfg.post), rad = S(cfg.radial);
+    function secoes(f) { return [{ u: 0, e: 0.92 * R + f, d: 0.92 * R + f }, { u: 0.5, e: (0.64 + 0.08 * vb) * R + f, d: (0.64 + 0.08 * vb) * R + f }, { u: 1, e: 0.5 * R + f, d: 0.5 * R + f }, { u: 1.35, e: (0.5 + 0.1 * va) * R + f, d: (0.5 + 0.1 * va) * R + f }, { u: 2, e: 0.4 * R * wp + f, d: 0.42 * R * wp + f }]; }
+    function lado(sg, nome, u, amp, larg) { return { nome: nome, u: u, lado: sg > 0 ? 'e' : 'd', amp: amp, larg: larg }; }
+    var ab = [lado(ant, 'biceps', 0.55, 1.35 * rs * vbi, 0.42), lado(post, 'triceps', 0.62, 0.95 * rs * vtr, 0.46), lado(post, 'olecrano', 1.03, 0.6 * rs, 0.18), lado(ant, 'epicondiloMedial', 0.98, 0.3 * rs, 0.12), lado(post, 'epicondiloLateral', 0.96, 0.22 * rs, 0.12),
+      lado(rad, 'braquiorradial', 1.4, 1.25 * rs * va, 0.52), lado(ant, 'flexores', 1.25, 1.0 * rs * va, 0.42), lado(post, 'extensores', 1.32, 0.8 * rs * va, 0.42), lado(post, 'estiloide', 1.92, 0.35 * rs * wp, 0.1)];
+    var jt = [{ nome: 'cotovelo', u: 1.0, fator: 0.9, larg: 0.2 }, { nome: 'punho', u: 2.0, fator: 0.9, larg: 0.2 }], eixo = [J0, J1, J2];
+    var V = new Varredura({ eixo: eixo, secoes: secoes(0), abaulados: ab, juntas: jt, cap: { ini: 0.55, fim: 0.4 } });
+    // ---- marcos anatômicos (pontos do eixo/contorno em coordenadas u, v) ----
+    var M = {
+      centroOmbro: V.eixo(0).p, insercaoDeltoide: V.ponto(0.42, post), anteriorBraco: V.ponto(0.5, ant), posteriorBraco: V.ponto(0.5, post), centroBiceps: V.ponto(0.55, ant * 0.4), centroTriceps: V.ponto(0.6, post * 0.4), distalBraco: V.ponto(0.95, 0),
+      epicondiloLateral: V.ponto(0.98, post), epicondiloMedial: V.ponto(0.98, ant), olecrano: V.ponto(1.03, post), centroArticulacao: V.ponto(1.0, 0), transicaoAntebraco: V.ponto(1.12, 0),
+      origemBraquiorradial: V.ponto(1.12, rad), flexoresProximal: V.ponto(1.25, ant * 0.4), extensoresProximal: V.ponto(1.28, post * 0.4), maiorVolumeAntebraco: V.ponto(1.35, rad * 0.8), flexoresDistal: V.ponto(1.75, ant * 0.4), extensoresDistal: V.ponto(1.75, post * 0.4), centroPunho: V.ponto(2.0, 0)
+    };
+    // ---- massas e planos (em coordenadas anatômicas do eixo; cada uma ancorada a um marco) ----
+    var ms = V.massas([
+      { tipo: 'cupula', u: 0.55, v: ant * 0.42, ru: 0.4, rv: 0.78, h: 1.5 * vbi, exp: 2.2 }, // bíceps: volume central, reduz até o cotovelo
+      { tipo: 'cupula', u: 0.62, v: post * 0.42, ru: 0.44, rv: 0.8, h: 1.1 * vtr, exp: 2.2 }, // tríceps: massa posterior
+      { tipo: 'cupula', u: 1.04, v: post * 0.6, ru: 0.16, rv: 0.5, h: 0.55 * rs, exp: 2.4 }, // olécrano (discreto)
+      { tipo: 'cupula', u: 0.99, v: ant * 0.45, ru: 0.26, rv: 0.7, h: 0.3 * rs, exp: 2.8 }, // epicôndilo medial (volume baixo e largo; sem concavidade que gere mancha)
+      { tipo: 'crista', u0: 1.1, u1: 1.9, v: rad * 0.5, r0: 3.2 * rs, r1: 2.0 * rs, h0: 1.0 * va, h1: 0.2, exp: 2.2 }, // braquiorradial: afina até o punho
+      { tipo: 'cupula', u: 1.3, v: ant * 0.4, ru: 0.42, rv: 0.7, h: 1.0 * va, exp: 2.4 }, // grupo flexor
+      { tipo: 'cupula', u: 1.36, v: post * 0.4, ru: 0.44, rv: 0.7, h: 0.85 * va, exp: 2.4 }, // grupo extensor
+      { tipo: 'plano', u: 1.55, v: 0, ru: 0.5, rv: 0.8, ga: 0, gc: 0.1 * ant, pena: 1 } // plano que separa flexores e extensores
+    ]);
+    // ---- manga (arregaçada): varredura mais larga, abaulados atenuados; usa o MESMO eixo e marcos ----
+    var f = cfg.folga, Mg = new Varredura({ eixo: eixo, secoes: secoes(f), abaulados: ab.map(function (b) { return { nome: b.nome, u: b.u, lado: b.lado, amp: b.amp * 0.5, larg: b.larg }; }).filter(function (b) { return b.u < cfg.mangaFim + 0.3; }), juntas: [], cap: { ini: 0, fim: 0 } });
+    var mm = Mg.massas([{ tipo: 'cupula', u: 0.2, v: post * 0.3, ru: 0.5, rv: 0.95, h: 1.0, exp: 2.4 }, { tipo: 'cupula', u: 0.55, v: ant * 0.4, ru: 0.32, rv: 0.6, h: 0.9 * vbi, exp: 2.4 }]);
+    var Mc = new Varredura({ eixo: eixo, secoes: secoes(f + 0.6), cap: { ini: 0.1, fim: 0.1 } });
+    // zona anatômica das pinceladas: faixa ao longo do eixo (ombro, braço, cotovelo, antebraço proximal/distal) × lado (anterior/posterior)
+    var pts = []; for (var uu = 0; uu <= 2.001; uu += 0.05) pts.push([uu, V.eixo(uu)]);
+    function zona(x, yv) { var best = 1e9, bu = 0, bs = 0, i; for (i = 0; i < pts.length; i++) { var a = pts[i][1], dx = x - a.p[0], dy = yv - a.p[1], d = dx * dx + dy * dy; if (d < best) { best = d; bu = pts[i][0]; bs = dx * a.t[1] - dy * a.t[0]; } } var banda = bu < 0.35 ? 0 : bu < 0.85 ? 1 : bu < 1.15 ? 2 : bu < 1.6 ? 3 : 4; return banda * 10 + (bs * ant >= 0 ? 1 : 2); }
+    return { par: P, cfg: cfg, J: eixo, R: R, V: V, marcos: M, massasPele: ms, formaPele: V.forma(0, 2), formaCima: V.forma(0, 1.32, { capFim: 0 }), formaBaixo: V.forma(0.82, 2, { capIni: 0 }), mangaV: Mg, formaManga: Mg.forma(-0.1, cfg.mangaFim, { capIni: 0, capFim: 0 }), massasManga: mm,
+      formaPunho: Mc.forma(cfg.mangaFim - 0.16, cfg.mangaFim + 0.04, { capIni: 0.12, capFim: 0.12 }), zona: zona, punho: { p: M.centroPunho, larg: V.largura(2) } };
+  }
+
   // ---------------------------------------------------------------- peça
   // o: dicionário de peça do Pintor + { comps:[forma|{f,vol,blur}], k } ; se houver várias comps, une com F.fundir (sub-regiões em pt.sub, na ordem das comps)
   function parte(o) {
@@ -307,6 +362,6 @@ var Anatomia = (function () {
     if (pt.forma.caixa && !pt.caixa) pt.caixa = pt.forma.caixa;
     return pt;
   }
-  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, Tronco: Tronco, parte: parte };
+  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, Tronco: Tronco, Braco: Braco, parte: parte };
 })();
 if (typeof module !== 'undefined') module.exports = Anatomia;

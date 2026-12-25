@@ -1,0 +1,86 @@
+// Lenhador com BRAÇOS ANATÔMICOS (fase 4.2C): Anatomia.Braco (marcos, varredura assimétrica, bíceps/tríceps/braquiorradial/flexores/extensores, cotovelo), integrado ao ombro da 4.2B.1 e às mãos originais. Base: lenhador_tronco.js. opc.corpo: CORPOS_BRACOS.padrao/robusto/esguio.
+// Lenhador com TRONCO, PESCOÇO E OMBROS ANATÔMICOS (fase 4.2B) + cabeça anatômica aprovada (4.2A.1). Braços, mãos, pernas e acessórios = originais. opc.corpo: parâmetros corporais (CORPOS_TRONCO.robusto/esguio).
+// Lenhador com CABEÇA ANATÔMICA (fase 4.2A): crânio/mandíbula num contorno Hermite por marcos, massas e planos faciais, Rosto() guiado por marcos. Resto = lenhador.js original.
+// Lenhador v2: anatomia conectada (tubos orgânicos, mãos com dedos), dobras de tecido, barba em mechas, rosto detalhado.
+var CORPOS_TRONCO = { padrao: {}, robusto: { larguraOmbros: 52, larguraTorax: 60, volumePeitoral: 1.35, larguraCintura: 40, volumeAbdomen: 0.9, larguraPelve: 38, volumeTrapezio: 1.3 }, esguio: { larguraOmbros: 40, larguraTorax: 47, volumePeitoral: 0.6, larguraCintura: 36, volumeAbdomen: 0.6, larguraPelve: 33, volumeTrapezio: 0.7, comprimentoPescoco: 2.5 } };
+var CORPOS_BRACOS = { padrao: {}, robusto: Object.assign({}, CORPOS_TRONCO.robusto, { volumeBraco: 1.3, volumeBiceps: 1.2, volumeTriceps: 1.2, volumeAntebraco: 1.2, larguraPunho: 1.1 }), esguio: Object.assign({}, CORPOS_TRONCO.esguio, { volumeBraco: 0.78, volumeBiceps: 0.7, volumeTriceps: 0.7, volumeAntebraco: 0.8, larguraPunho: 0.9 }) };
+function lenhadorBracos(fase, opc) {
+  opc = opc || {};
+  var P = Pintor, f = P.forma, sw = Math.sin(fase * 6.2832) * 7, bob = -Math.abs(Math.sin(fase * 6.2832)) * 1.6, B = bob;
+  var PELE = '#f0b88a', PELE_S = '#e6a374';
+  function y(v) { return v + B; }
+  var TR = Anatomia.Tronco({ par: opc.corpo, oy: B }), KM = opc.kMassas === undefined ? 1 : opc.kMassas, esc = function (l) { if (opc.tipos) l = l.filter(function (m) { return opc.tipos.indexOf(m.tipo) >= 0; }); return l.map(function (m) { var n = Object.assign({}, m); ['h', 'h0', 'h1'].forEach(function (k) { if (n[k] !== undefined) n[k] *= KM; }); if (n.g) n.g = [n.g[0] * KM, n.g[1] * KM]; return n; }); }, dxs = (TR.par.larguraOmbros - 46) / 2;
+  function yh(v) { return v + B + TR.dyCabeca; } // a cabeça só sobe pelo parâmetro comprimentoPescoco (marcos preservados)
+  function tuboC(pts) { var t = f.tubo(pts), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; pts.forEach(function (q) { x0 = Math.min(x0, q[0] - q[2]); x1 = Math.max(x1, q[0] + q[2]); y0 = Math.min(y0, q[1] - q[2]); y1 = Math.max(y1, q[1] + q[2]); }); t.caixa = [x0 - 2, y0 - 2, x1 + 2, y1 + 2]; return t; }
+  function braco(sg, pts, props, dobOmbro) { var sh = TR.ombro(sg, pts[0][0], pts[0][1], pts[0][2]), p = {}, k; for (k in props) p[k] = props[k]; p.forma = Pintor.forma.fundir([{ f: tuboC(pts) }, { f: sh.forma, vol: 0.6 }], { k: 1.2 }); p.caixa = p.forma.caixa; p.massas = esc(sh.massas); p.sub = [{ nome: 'braco' }, { nome: 'ombro', dobras: dobOmbro }]; p.borda = opc.bordaOmbro || 'perdida'; p.mat = 'tecido'; if (opc.chanfroOmbro !== undefined) p.chanfro = opc.chanfroOmbro; p.pincel = 0.6; p.sombraForca = 0.25; if (opc.sombraOmbro === false) p.sombra = false; if (opc.linhaOmbro === false) p.linha = false; p.pincelOpt = opc.pincelOpt === false ? undefined : { len: 0.55, alfa: 0.65, jit: 0.5, dlTol: 0.16, realceAlfa: 0.5, realceLen: 0.6, zona: sh.zona }; return p; }
+  function bracoAnat(sg, J, R, cfg, cor, corPunho, reg, dobMan, dobOmb, fluxoPele, fluxoManga) {
+    var B = Anatomia.Braco({ sg: sg, J: J, R: R, par: opc.corpo, cfg: Object.assign({}, cfg, opc.mangaFim !== undefined ? { mangaFim: opc.mangaFim } : {}) }), sh = TR.ombro(sg, J[0][0], J[0][1], R), out = [], rx = J[0][0], ry = J[0][1];
+    function zonaM(x, yv) { return Math.hypot(x - rx, yv - ry) < 1.25 * R ? 99 : B.zona(x, yv); }
+    out.push(Anatomia.parte({ mat: 'pele', cor: PELE, comps: [opc.pele2comp ? B.formaCima : B.formaPele], massas: esc(B.massasPele), regiao: reg, vol: 0.9, fluxo: fluxoPele,
+      geoSuave: { escala: 3.0, raio: 3.0, calor: 0.08, rubor: 0, sombra: 1 }, pincel: 0.6, pincelOpt: opc.pincelOpt === false ? undefined : { len: 0.6, alfa: 0.7, jit: 0.4, dlTol: 0.18, zona: B.zona }}));
+    out.push(Anatomia.parte({ mat: 'tecido', cor: cor, textura: xadrez, comps: [{ f: B.formaManga, vol: 0.9 }, { f: sh.forma, vol: 0.6 }], k: 1.4, massas: esc(B.massasManga.concat(sh.massas)), sub: [{ nome: 'manga', dobras: dobMan }, { nome: 'ombro', dobras: dobOmb }], regiao: reg, vol: 0.9, dobras: dobMan, fluxo: fluxoManga,
+      borda: opc.bordaOmbro || 'perdida', pincel: 0.6, sombraForca: 0.25, pincelOpt: opc.pincelOpt === false ? undefined : { len: 0.55, alfa: 0.65, jit: 0.5, dlTol: 0.16, realceAlfa: 0.5, realceLen: 0.6, zona: zonaM } }));
+    out.push({ mat: 'tecido', cor: corPunho, textura: xadrez, regiao: reg, forma: B.formaPunho, caixa: B.formaPunho.caixa, vol: 0.8, dobras: { ang: dobMan.ang + 1.4, freq: 0.9, amp: 0.5 }, fluxo: fluxoManga + 1.5707, pincel: 0.5, sombraForca: 0.3 });
+    out.marcos = B.marcos; return out;
+  }
+  function mao(x, yy, ang, k, lado, curl, reg) { return P.Mao({ x: x, y: yy, ang: ang, k: k, pele: PELE, pele2: PELE_S, lado: lado, curl: curl === undefined ? 0.85 : curl, regiao: reg }); }
+  var xadrez = function (x, yy, al) { var s = Math.sin(x * 0.62) > 0.15 ? 1 : 0, t = Math.sin(yy * 0.62) > 0.15 ? 1 : 0, k = 1 - 0.28 * s - 0.28 * t + 0.24 * s * t; return [al[0] * k, al[1] * k * (1 - 0.12 * (s + t)), al[2] * k * (1 - 0.12 * (s + t))]; };
+  var canelado = function (x, yy, al) { var k = 0.93 + 0.07 * Math.sin(x * 1.7); return [al[0] * k, al[1] * k, al[2] * k]; };
+  function bota(fx, cor) { return f.organica([[fx - 11, y(-9)], [fx - 7, y(-15)], [fx + 3, y(-14)], [fx + 8, y(-9)], [fx + 14, y(-4)], [fx + 14, y(3)], [fx - 10, y(3)]], 0.35); }
+  var CAB = Anatomia.Cabeca({ cx: 3, cxC: 1.0, cy: yh(-83), larg: 33, alt: 30, dir: 0.3, olhoW: 0.225, olhoH: 0.14, olhoY: -0.1, narizY: 0.17, expr: 'bravo', topo: yh(-100.5), queixo: yh(-68.5), forma: opc.forma, expressaoMarcos: opc.expressaoMarcos });
+  var ROSTO = P.Rosto({ cx: 3, cy: yh(-83), larg: 33, alt: 30, pele: PELE, pele2: PELE_S, dir: 0.3, expressao: 'bravo', iris: '#6a4222', sobr: '#4a2a14', olhoW: 0.225, olhoH: 0.14, olhoY: -0.1, narizY: 0.17, boca: { visivel: false }, sobrEsp: 0.05, marcos: CAB.marcos, anatomico: true, tintaFixa: 0 });
+  var partes = [];
+  // --- machado (atrás) ---
+  partes.push({ mat: 'madeira', cor: '#a8723a', forma: f.tubo([[31, y(-50), 2.9], [38, y(-76), 2.7], [46, y(-104), 2.5]]), vol: 0.9, fluxo: -1.32, desgaste: 0.5 });
+  partes.push({ mat: 'metal', plano: { bisel: 1.5, inclina: [0.02, 0.07], horizonte: 0.05 }, cor: '#58657a', forma: f.organica([[40, y(-101)], [44, y(-111)], [56, y(-117)], [65, y(-111)], [63, y(-95)], [56, y(-82)], [47, y(-79)], [43, y(-89)]], 0.32), vol: 0.5, blur: 0.4, fluxo: -0.7 });
+  partes.push({ mat: 'metal', plano: false, cor: '#b4bfcf', forma: f.organica([[57, y(-114)], [65, y(-111)], [63, y(-95)], [56, y(-82)], [53, y(-86)], [59, y(-97)]], 0.3), vol: 0.35, pinta: false, sombra: false, desgaste: 1.4 });
+  // --- pernas e botas (afastadas, com solado e cano) ---
+  function par(fx, cor, solado) { return [{ mat: 'couro', cor: cor, forma: bota(fx), vol: 0.8, linha: true }, { mat: 'couro', cor: solado, forma: f.tubo([[fx - 10, y(2.2), 2.2], [fx + 13, y(2.2), 2.2]]), vol: 0.6, pinta: false, sombra: false, desgaste: 0 }, { mat: 'couro', cor: solado, forma: f.tubo([[fx - 7, y(-13.5), 1.5], [fx + 3, y(-13.5), 1.5]]), vol: 0.6, pinta: false, sombra: false }]; }
+  partes.push({ mat: 'tecido', cor: '#34588a', forma: f.tubo([[-9, y(-38), 8.6], [-10 - sw * 0.5, y(-24), 7.4], [-10 - sw, y(-10), 6.4]]), vol: 0.85, dobras: { ang: 0.1, freq: 0.5, amp: 0.7 }, fluxo: 1.57 });
+  par(-10 - sw, '#5a3a26', '#2e1c10').forEach(function (m) { partes.push(m); });
+  partes.push({ mat: 'tecido', cor: '#3c6199', forma: f.tubo([[11, y(-38), 9], [12 + sw * 0.5, y(-24), 7.8], [12 + sw, y(-10), 6.8]]), vol: 0.85, dobras: { ang: -0.1, freq: 0.5, amp: 0.7 }, fluxo: 1.57 });
+  par(12 + sw, '#684430', '#2e1c10').forEach(function (m) { partes.push(m); });
+  // --- tronco + pescoço + ombros: uma silhueta ---
+  partes.push({ mat: 'tecido', cor: '#d8453a', textura: xadrez, forma: TR.formaCamisa, caixa: TR.formaCamisa.caixa, pinta: opc.pintaCamisa === false ? false : undefined, pincel: opc.pincelCamisa === undefined ? 0.55 : opc.pincelCamisa, pincelOpt: opc.pincelOpt === false ? undefined : { len: 0.55, alfa: 0.65, jit: 0.5, dlTol: 0.16, realceAlfa: 0.5, realceLen: 0.6, zona: TR.zonaCamisa }, realce: opc.realceCamisa === false ? false : undefined, massas: esc(TR.massasCamisa), vol: 1.05, dobras: { ang: 1.25, freq: 0.36, amp: opc.ampDobras === undefined ? 0.3 : opc.ampDobras }, eixo: 1.5 });
+  // pescoço + V da gola (pele) com SCM/clavículas/fossas; gola em duas abas
+  partes.push({ mat: 'pele', cor: PELE_S, forma: TR.formaPescoco, caixa: TR.formaPescoco.caixa, massas: opc.semMassasPescoco ? [] : (opc.filtroPescoco ? esc(TR.massasPescoco).filter(opc.filtroPescoco) : esc(TR.massasPescoco)), geoSuave: { escala: 3.2, raio: 3.4, calor: 0.08, rubor: 0, sombra: 1 }, vol: 0.8, pinta: false });
+  TR.gola.forEach(function (g) { partes.push({ mat: 'tecido', cor: '#a83027', forma: g, caixa: g.caixa, vol: 0.5, pinta: false }); });
+  // --- braço de trás (sai da lateral do ombro, por cima do tronco) ---
+  var BT = bracoAnat(-1, [[-23 - dxs, y(-67)], [-31 - dxs * 0.6, y(-54)], [-33 - dxs * 0.3, y(-41.6)]], 8.6, { ant: 'e', post: 'd', radial: 'd', mangaFim: 0.72 }, '#c83f35', '#a8352c', 'braco-t', { ang: 0.3, freq: 0.45, amp: 0.5 }, { ang: 0.9, freq: 0.45, amp: 0.5 }, 1.75, 1.75); BT.forEach(function (m) { partes.push(m); });
+  mao(-33 - dxs * 0.3, y(-35), 1.6, 1.0, -1, 0.7, 'braco-t').forEach(function (m) { partes.push(m); });
+  partes.push({ mat: 'couro', cor: '#4a2e1c', forma: f.tubo([[-TR.par.larguraCintura / 2, y(-34), 3.8], [0, y(-33), 3.8], [TR.par.larguraCintura / 2, y(-34), 3.8]]), vol: 0.9, fluxo: 0, desgaste: 1 });
+  // fivela: aro externo em relevo, miolo rebaixado (bisel invertido) e língua metálica; tom claro de latão
+  partes.push({ mat: 'metal', plano: { bisel: 1.0, inclina: [0.04, 0.04], horizonte: 0.1, brilho: 0.85 }, cor: '#d8c07c', forma: f.organica([[-3.8, y(-38.8)], [6.8, y(-38.8)], [6.8, y(-28.2)], [-3.8, y(-28.2)]], 0.16), vol: 0.5, desgaste: 1.2 });
+  partes.push({ mat: 'metal', plano: { bisel: 0.7, rebaixo: true, inclina: [0.0, 0.02], horizonte: 0.0, brilho: 0.5 }, cor: '#b99d58', forma: f.organica([[-1.5, y(-36.5)], [4.5, y(-36.5)], [4.5, y(-30.5)], [-1.5, y(-30.5)]], 0.16), vol: 0.5, desgaste: 0.3 });
+  partes.push({ mat: 'metal', plano: false, cor: '#eadbA8'.toLowerCase(), forma: f.tubo([[-1.3, y(-33.5), 0.85], [1.5, y(-33.7), 0.9], [4.3, y(-33.5), 0.85]]), vol: 0.9, pinta: false, desgaste: 0 });
+  partes.push({ mat: 'tecido', cor: '#b02e26', forma: f.organica([[-18, y(-58)], [-9, y(-58)], [-9, y(-48)], [-18, y(-48)]], 0.15), vol: 0.5, pinta: false, sombraForca: 0.3 });
+  // --- cabeça ---
+  var iCab = partes.length;
+  partes.push({ mat: 'pele', cor: PELE_S, forma: f.organica([[-14, yh(-88)], [-13, yh(-80)], [-10, yh(-72)]], 0.3), vol: 0.5, pinta: false, sombra: false });
+  partes.push.apply(partes, ROSTO.altura);
+  partes.push({ mat: 'pele', usaRelevo: true, anatomia: CAB.anat, textura: ROSTO.tinta, cor: opc.corPele || PELE, forma: CAB.forma, caixa: CAB.forma.caixa, massas: CAB.massas, geoSuave: opc.geo === false ? undefined : Object.assign({ escala: 1.8, raio: 2.6, calor: 0.08, rubor: 0.2, sombra: 1 }, opc.geo), vol: 1.1, eixo: 1.4 });
+  partes.push.apply(partes, ROSTO.feicoes);
+  partes.push({ mat: 'pele', cor: PELE, forma: f.elipse(CAB.ponto('temporaE')[0] + 2.2, yh(-85), 3.2, 5), vol: 0.9, pinta: false }); // orelha
+  partes.push({ mat: 'cabelo', cor: '#8a5a2c', forma: f.organica([[-15, yh(-84)], [-12, yh(-71)], [-4, yh(-62)], [8, yh(-61)], [17, yh(-69)], [20, yh(-82)], [14, yh(-78)], [6, yh(-75)], [-4, yh(-75)], [-10, yh(-79)]], 0.55), vol: 1.0, fluxoF: function (xx, yy) { return Math.atan2(yy + 78, (xx - 3) * 0.5) + 0.0; }, pincel: 1.4, variacao: 1.4 });
+  partes.push({ mat: 'cabelo', cor: '#7a4a22', forma: f.organica([[-4, yh(-76)], [3, yh(-77.5)], [11, yh(-77)], [15, yh(-74.5)], [9, yh(-73)], [3, yh(-74.4)], [-3, yh(-73.4)]], 0.5), vol: 0.5, fluxo: 0.15, pinta: false, linha: false });
+  partes.push({ mat: 'tecido', cor: '#f08a24', textura: canelado, forma: f.organica([[-17, yh(-96)], [-15, yh(-110)], [-2, yh(-117)], [14, yh(-115)], [21, yh(-104)], [20, yh(-96)], [8, yh(-99)], [-6, yh(-99)]], 0.5), vol: 1.0, dobras: { ang: 0.1, freq: 1.2, amp: 0.6 }, fluxo: -1.2 });
+  partes.push({ mat: 'tecido', cor: '#f5a040', textura: canelado, forma: f.tubo([[-17, yh(-97), 4.6], [2, yh(-99), 4.8], [20, yh(-97), 4.6]]), vol: 0.9, fluxo: 0.05 });
+  if (opc.semCabeca) partes.splice(iCab, partes.length - iCab);
+  // --- braço da frente + mão no cabo ---
+  partes.push({ mat: 'madeira', cor: '#a8723a', forma: f.tubo([[31, y(-50), 2.9], [34, y(-61), 2.9]]), vol: 0.9, fluxo: -1.32, pinta: false });
+  var BF = bracoAnat(1, [[20 + dxs, y(-68.5)], [29.8 + dxs * 0.5, y(-61.5)], [28.5, y(-54.5)]], 8.8, { ant: 'd', post: 'e', radial: 'e', mangaFim: 0.64 }, '#df4a3d', '#b6392f', 'braco-f', { ang: 0.9, freq: 0.5, amp: 0.6 }, { ang: 1.3, freq: 0.45, amp: 0.5 }, 1.2, 0.45); BF.forEach(function (m) { partes.push(m); });
+  // mão da frente: palma, depois o cabo (passa entre a palma e os dedos), depois os dedos que o envolvem
+  var cabo = { mat: 'madeira', cor: '#a8723a', forma: f.tubo([[32.5, y(-46), 2.9], [37, y(-68), 2.8], [41, y(-84), 2.7]]), vol: 0.9, fluxo: -1.32, pinta: false, sombraForca: 0.4 };
+  var mf = mao(29.4, y(-50), -0.35, 1.08, 1, 1.45, 'braco-f'); partes.push(mf[0]); partes.push(cabo); for (var i2 = 1; i2 < mf.length; i2++) partes.push(mf[i2]);
+  if (opc.nu) { var CORES = { '#8a5a2c': 1, '#7a4a22': 1, '#f08a24': 1, '#f5a040': 1 }; partes = partes.filter(function (q) { return !CORES[q.cor]; }); }
+  return {
+    w: 124, h: 130, ox: 52, oy: 120, seed: 5, contorno: 0.9, partes: partes,
+    decalques: function (c) {
+      c.save(); c.translate(0, B); c.lineCap = 'round'; c.lineJoin = 'round';
+      c.fillStyle = '#f0e6d0'; for (var k = 0; k < 3; k++) { c.beginPath(); c.arc(3, -56 + k * 9, 1.25, 0, 6.2832); c.fill(); c.lineWidth = 0.5; c.strokeStyle = 'rgba(50,20,10,0.6)'; c.stroke(); }
+      c.strokeStyle = 'rgba(90,15,10,0.55)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3, -59); c.lineTo(3, -38.5); c.stroke();
+      c.strokeStyle = 'rgba(30,18,10,0.5)'; c.lineWidth = 0.8; 
+      c.restore();
+    }
+  };
+}
