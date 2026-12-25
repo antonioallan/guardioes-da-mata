@@ -123,7 +123,7 @@ var Pintor = (function () {
         if (m.tipo === 'crista') { var abx = m.b[0] - m.a[0], aby = m.b[1] - m.a[1], l2 = abx * abx + aby * aby || 1, s = cl(((x - m.a[0]) * abx + (y - m.a[1]) * aby) / l2, 0, 1), dx = x - (m.a[0] + abx * s), dy = y - (m.a[1] + aby * s), rr = mix(m.r0, m.r1 === undefined ? m.r0 : m.r1, s), d2 = (dx * dx + dy * dy) / (rr * rr); if (d2 >= 1) continue; wv = Math.pow(1 - d2, ex); hv = mix(m.h0, m.h1 === undefined ? m.h0 : m.h1, s); Z[q] += hv * S * wv * fade; }
         else {
           var ddx = x - m.c[0], ddy = y - m.c[1], u = (ddx * cr + ddy * sr) / m.r[0], v = (-ddx * sr + ddy * cr) / m.r[1], dd = u * u + v * v; if (dd >= 1) continue;
-          if (m.tipo === 'plano') { wv = sstep(0, 0.55, 1 - dd); Z[q] += S * (m.g[0] * ddx + m.g[1] * ddy) * wv * fade; } else { wv = Math.pow(1 - dd, ex); Z[q] += m.h * S * wv * fade; }
+          if (m.tipo === 'plano') { wv = sstep(0, m.pena || 0.55, 1 - dd); Z[q] += S * (m.g[0] * ddx + m.g[1] * ddy) * wv * fade; } else { wv = Math.pow(1 - dd, ex); Z[q] += m.h * S * wv * fade; }
         }
       }
     }

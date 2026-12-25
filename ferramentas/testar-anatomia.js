@@ -63,4 +63,24 @@ const larg = k => { const c = A.Cabeca(Object.assign({ forma: { zigoma: k } }, b
 t('zigoma maior => face mais larga no zigoma (monotônico)', larg(0.9) < larg(1) && larg(1) < larg(1.1) && larg(1.1) < larg(1.3));
 t('zigoma é grampeado a [0,85;1,35]', Math.abs(larg(5) - larg(1.35)) < 1e-9 && Math.abs(larg(0) - larg(0.85)) < 1e-9);
 const pm = k => { const c = A.Cabeca(Object.assign({ forma: { zigoma: k } }, base)); return c.ponto('malarD')[0] - 1; }; t('vizinhos absorvem a variação (malar acompanha o zigoma)', pm(1.25) > pm(1) + 1.5, [pm(1), pm(1.25)]);
+// ---- Fase 4.2B: tronco, pescoço e ombros ----
+const trP = par => A.Tronco({ par, oy: 0 }), tr0 = trP({}), trR = trP({ larguraOmbros: 52, larguraTorax: 60, volumePeitoral: 1.35, larguraCintura: 40, volumeAbdomen: 0.9, volumeTrapezio: 1.3 }), trE = trP({ larguraOmbros: 40, larguraTorax: 47, volumePeitoral: 0.6, larguraCintura: 36, volumeAbdomen: 0.6, larguraPelve: 33, volumeTrapezio: 0.7, comprimentoPescoco: 2.5 });
+['pescocoD', 'trapezioD', 'acromioD', 'axilaD', 'costelaD', 'cinturaD', 'cristaIliacaD', 'quadrilD', 'barra', 'incisura'].forEach(n => t('tronco: marco ' + n, !!tr0.marcos[n]));
+const wd = (T, n) => T.marcos[n + 'D'][0] - T.marcos[n + 'E'][0];
+t('tronco padrão: perfil ombros > tórax > cintura < quadril/crista (cintura é o ponto mais estreito do flanco)', wd(tr0, 'costela') > wd(tr0, 'cintura') && wd(tr0, 'cristaIliaca') >= wd(tr0, 'cintura') && wd(tr0, 'acromio') > 40, [wd(tr0, 'acromio'), wd(tr0, 'costela'), wd(tr0, 'cintura'), wd(tr0, 'cristaIliaca')]);
+t('parâmetros alteram a geometria: ombros', wd(trR, 'acromio') > wd(tr0, 'acromio') && wd(tr0, 'acromio') > wd(trE, 'acromio'));
+t('parâmetros alteram a geometria: tórax', wd(trR, 'costela') > wd(tr0, 'costela') && wd(tr0, 'costela') > wd(trE, 'costela'));
+t('parâmetros alteram a geometria: cintura', wd(tr0, 'cintura') > wd(trE, 'cintura') && Math.abs(wd(trR, 'cintura') - 40) < 1e-6);
+t('parâmetros alteram a geometria: pelve', wd(tr0, 'cristaIliaca') > wd(trE, 'cristaIliaca'));
+const razao = T => wd(T, 'costela') / wd(T, 'cintura'); t('robusto tem silhueta em V mais acentuada que o padrão (tórax/cintura)', razao(trR) > razao(tr0) && razao(tr0) > 1.1, [razao(trR), razao(tr0), razao(trE)]);
+t('áreas: robusto > padrão > esguio', trR.camisa.area() > tr0.camisa.area() && tr0.camisa.area() > trE.camisa.area());
+t('comprimentoPescoco desloca só a cabeça e estica o pescoço', tr0.dyCabeca === 0 && trE.dyCabeca === -2.5 && trE.pescoco.bbox()[1] < tr0.pescoco.bbox()[1] - 2);
+t('volumePeitoral/Abdômen/Trapézio mudam alturas das massas', Math.max(...trR.massasCamisa.map(m => m.h || 0)) > Math.max(...trE.massasCamisa.map(m => m.h || 0)));
+const mqc = tr0.camisa.metricas(); t('silhueta da camisa: sem quinas e curvatura limitada', mqc.quinas === 0 && mqc.curvaturaMax < 0.5, mqc);
+[tr0, trR, trE].forEach((T, i) => { const J = JSON.stringify(T.massasCamisa.concat(T.massasPescoco)); t('massas finitas (' + i + ')', J.indexOf('null') < 0 && J.indexOf('NaN') < 0); });
+// ombro: contorno começa exatamente no pescoço da camisa (continuidade) e cobre o topo do braço (sem "bola" aparente)
+[[-1, -23, -68, 9], [1, 20, -70, 9.5], [-1, -26, -68, 9], [1, 23, -70, 9.5]].forEach(([sg, rx, ry, R], i) => { const o = tr0.ombro(sg, rx, ry, R), pD = sg < 0 ? tr0.marcos.pescocoE : tr0.marcos.pescocoD, pt = o.contorno.marco('pescoco');
+  t('ombro ' + i + ': inicia no pescoço da camisa', Math.hypot(pt[0] - pD[0], pt[1] - pD[1]) < 1e-9);
+  t('ombro ' + i + ': cobre o topo e o lado externo do braço', o.contorno.contem(rx, ry - R - 0.3) && o.contorno.contem(rx + sg * (R * 0.7), ry - R * 0.62) && o.contorno.metricas().quinas <= 4); });
+t('ombro mais largo (robusto) fica mais alto e largo que o esguio no acrômio', trR.marcos.acromioD[0] > trE.marcos.acromioD[0]);
 console.log(ok + ' ok / ' + falhas + ' falhas'); process.exit(falhas ? 1 : 0);

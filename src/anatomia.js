@@ -210,6 +210,88 @@ var Anatomia = (function () {
     return { contorno: contorno, massas: Ms, marcos: marcos, forma: contorno.compilar(), bbox: bb, anat: { tipo: 'rosto', cx: xc, cy: o.cy, larg: W, alt: H }, ponto: function (t) { return contorno.marco(t); } };
   }
 
+
+  // ---------------------------------------------------------------- Tronco (fase 4.2B)
+  // Tronco anatômico por marcos: camisa (silhueta única ombro-a-quadril com tórax, cintura e crista ilíaca), ombros (trapézio superior → acrômio → deltoide,
+  // fundidos ao braço por F.fundir), pescoço (SCM, fossa supraclavicular, V da gola) e massas/planos (clavículas, esterno, peitorais, arco costal, abdômen, oblíquos, cristas).
+  // Parâmetros corporais (cada um altera geometria e silhueta): larguraOmbros, larguraTorax, volumePeitoral, larguraCintura, volumeAbdomen, larguraPelve, comprimentoPescoco, volumeTrapezio.
+  var PAR_TRONCO = { larguraOmbros: 46, larguraTorax: 54, volumePeitoral: 1, larguraCintura: 42, volumeAbdomen: 1, larguraPelve: 38, comprimentoPescoco: 0, volumeTrapezio: 1 };
+  function Tronco(o) {
+    var P = {}, k; for (k in PAR_TRONCO) P[k] = (o.par && o.par[k] !== undefined) ? o.par[k] : PAR_TRONCO[k];
+    P.larguraOmbros = cl(P.larguraOmbros, 36, 56); P.larguraTorax = cl(P.larguraTorax, 40, 64); P.larguraCintura = cl(P.larguraCintura, 32, 54); P.larguraPelve = cl(P.larguraPelve, 28, 46);
+    P.volumePeitoral = cl(P.volumePeitoral, 0.3, 1.6); P.volumeAbdomen = cl(P.volumeAbdomen, 0.3, 1.6); P.volumeTrapezio = cl(P.volumeTrapezio, 0.5, 1.6); P.comprimentoPescoco = cl(P.comprimentoPescoco, -2, 8);
+    var oy = o.oy || 0, xc = o.xc === undefined ? 0.5 : o.xc, xs = o.xs === undefined ? 3 : o.xs, y = function (v) { return v + oy; };
+    var hs = P.larguraOmbros / 2, ht = P.larguraTorax / 2, hc = P.larguraCintura / 2, hp = P.larguraPelve / 2, vt = P.volumeTrapezio, vp = P.volumePeitoral, va = P.volumeAbdomen;
+    var nb = 6.6 + 1.2 * vt, yN = -79.3 - (vt - 1) * 0.8;
+    // ---- camisa: silhueta do tronco ----
+    var lado = [
+      ['pescoco', nb, yN, 'liso'], ['trapezio', nb + (hs - nb) * 0.55, yN + 0.7 - 0.6 * vt, 'liso'], ['acromio', hs + 1.5, -74.5, 'liso'], ['axila', ht * 0.97, -62, 'liso'], ['costela', ht, -52, 'liso'],
+      ['cintura', hc, -40.5, 'junta'], ['cristaIliaca', hp + 3.2, -35, 'liso'], ['quadril', hp + 0.6, -31.2, 'liso'], ['barraLado', hp - 4.2, -28.9, 'liso']];
+    var vs = [{ p: [xc, y(yN - 0.4)], tag: 'incisura' }]; lado.forEach(function (t) { vs.push({ p: [xc + t[1], y(t[2])], tag: t[0] + 'D', tipo: t[3] }); });
+    vs.push({ p: [xc, y(-28.2)], tag: 'barra' }); lado.slice().reverse().forEach(function (t) { vs.push({ p: [xc - t[1], y(t[2])], tag: t[0] + 'E', tipo: t[3] }); });
+    var camisa = new Contorno(vs, { tens: 0.5 }), Ms = [];
+    // ---- massas do tronco (coordenadas do mundo; sinal sg: +1 direita da tela, -1 esquerda) ----
+    [-1, 1].forEach(function (sg) {
+      var X = function (d) { return xs + sg * d; };
+      // peitoral: corpo em leque + borda inferior (crista) + sulco delto-peitoral (côncavo) + clavícula + fossa supraclavicular
+      Ms.push({ tipo: 'cupula', c: [X(9.8), y(-65)], r: [11.5, 7.6], rot: sg * 0.28, h: 2.3 * vp, exp: 2.2 });
+      Ms.push({ tipo: 'crista', a: [X(2.6), y(-59.6)], b: [X(17.5), y(-57.2)], r0: 2.6, r1: 2.1, h0: 1.5 * vp, h1: 1.2 * vp, exp: 2.2 });
+      Ms.push({ tipo: 'crista', a: [X(2.4), y(-76.2)], b: [X(hs - 3.5), y(-75.6)], r0: 1.7, r1: 1.7, h0: 1.0, h1: 0.9, exp: 2 }); // clavícula
+      Ms.push({ tipo: 'cupula', c: [X(6.4), y(-77.6)], r: [4.4, 2.8], h: -0.6, exp: 2 }); // fossa supraclavicular
+      Ms.push({ tipo: 'crista', a: [xc + sg * (nb - 0.5), y(yN + 0.4)], b: [xc + sg * (hs - 2.5), y(-76)], r0: 3.3, r1: 3.0, h0: 1.6 * vt, h1: 1.3 * vt, exp: 2 }); // trapézio superior
+      // caixa torácica: plano lateral que vira o flanco, arco costal
+      Ms.push({ tipo: 'plano', c: [X(19.5), y(-53)], r: [6.5, 12], rot: 0, g: [-sg * 0.2, 0] });
+      Ms.push({ tipo: 'crista', a: [X(1.6), y(-51.5)], b: [X(17.5), y(-44.5)], r0: 2.8, r1: 2.4, h0: 1.0, h1: 1.2, exp: 2.2 });
+      // abdômen: oblíquo (plano), cintura (concavidade), crista ilíaca
+      Ms.push({ tipo: 'plano', c: [X(15.5), y(-41)], r: [6.5, 9.5], rot: 0, g: [-sg * 0.16, 0] });
+      Ms.push({ tipo: 'cupula', c: [xc + sg * (hc - 0.5), y(-40.5)], r: [3.6, 5.4], h: -0.9, exp: 2 });
+      Ms.push({ tipo: 'crista', a: [X(13.5), y(-34.2)], b: [X(21.5), y(-37.4)], r0: 2.5, r1: 2.1, h0: 0.8, h1: 0.9, exp: 2 });
+    });
+    Ms.push({ tipo: 'plano', c: [xs, y(-70.5)], r: [19, 5.5], rot: 0, g: [0, 0.1] }); // plano superior do tórax
+    Ms.push({ tipo: 'crista', a: [xs, y(-69)], b: [xs, y(-52)], r0: 1.6, r1: 1.4, h0: -0.5, h1: -0.35, exp: 2 }); // sulco esternal (discreto)
+    Ms.push({ tipo: 'cupula', c: [xs, y(-77.9)], r: [3.0, 2.0], h: -0.5, exp: 2 }); // incisura jugular
+    Ms.push({ tipo: 'cupula', c: [xs, y(-42.5)], r: [8.4, 9.2], h: 1.5 * va, exp: 2 }); // reto abdominal
+    Ms.push({ tipo: 'crista', a: [xs, y(-51)], b: [xs, y(-34)], r0: 1.2, r1: 1.2, h0: -0.4, h1: -0.4, exp: 2 }); // linha alba
+    Ms.push({ tipo: 'cupula', c: [xs, y(-34.8)], r: [10.5, 4.4], h: 1.0 * va, exp: 2 }); // abdômen inferior
+    // tecido: cristas largas e planos com borda longa (sem linhas/riscos de luz): a anatomia aparece como volumes amplos sob a roupa
+    function suav(l) { l.forEach(function (m) { if (m.tipo === 'crista') { m.r0 *= 1.6; m.r1 *= 1.6; m.h0 *= 0.85; m.h1 *= 0.85; } else if (m.tipo === 'plano') { m.pena = 1; m.g = [m.g[0] * 0.75, m.g[1] * 0.75]; } }); return l; }
+    suav(Ms);
+    // ---- ombro: contorno em torno da raiz do braço (rx,ry,R): trapézio→acrômio→deltoide, borda delto-peitoral sobre o tórax ----
+    function ombro(sg, rx, ry, R) {
+      var N = [xc + sg * nb, y(yN)], T = [rx + sg * (-0.05 * R), ry - R - 1.0], pts = [
+        { p: N, tag: 'pescoco' }, { p: [(N[0] * 0.5 + T[0] * 0.5), Math.min(N[1], T[1]) - 0.2 - 0.5 * vt], tag: 'trapezio' }, { p: T, tag: 'acromio' },
+        { p: [rx + sg * (R + 0.9) * 0.78, ry - (R + 0.9) * 0.62], tag: 'deltoide' }, { p: [rx + sg * (R + 1.0), ry + 1.0] }, { p: [rx + sg * R * 0.62, ry + R * 1.05] },
+        { p: [rx - sg * R * 0.7, ry + R * 0.95], tag: 'axilaAnterior' }, { p: [rx - sg * R * 1.15, ry + R * 0.05], tag: 'sulcoDeltoPeitoral' }, { p: [rx - sg * R * 1.0, ry - R * 0.95] }];
+      pts.forEach(function (q) { q.tipo = 'liso'; });
+      if (sg < 0) { /* ordem consistente (horário) */ pts.reverse(); }
+      var ct = new Contorno(pts, { tens: 0.5 }), ms = [
+        { tipo: 'cupula', c: [rx + sg * 0.42 * R, ry - 0.1 * R], r: [0.8 * R, 0.78 * R], h: 2.2, exp: 2 }, // deltoide lateral
+        { tipo: 'cupula', c: [rx - sg * 0.38 * R, ry + 0.42 * R], r: [0.62 * R, 0.7 * R], rot: -sg * 0.4, h: 1.5, exp: 2 }, // deltoide anterior
+        { tipo: 'plano', c: [rx + sg * 0.05 * R, ry - 0.8 * R], r: [0.65 * R, 0.3 * R], rot: 0, g: [sg * 0.16, 0] }, // plano do acrômio
+        { tipo: 'crista', a: [N[0] - sg * 0.5, N[1] + 0.8], b: [T[0], T[1] + 1.6], r0: 3.0, r1: 2.8, h0: 1.4 * vt, h1: 1.2 * vt, exp: 2 }, // trapézio
+        { tipo: 'cupula', c: [rx - sg * 0.78 * R, ry + 0.2 * R], r: [0.3 * R, 0.8 * R], h: -0.8, exp: 2 }]; // sulco delto-peitoral (côncavo)
+      var f = ct.compilar(); return { contorno: ct, forma: f, massas: suav(ms) };
+    }
+    // ---- pescoço: coluna com SCM, trapézio, fossa e V da gola ----
+    var pc = P.comprimentoPescoco, yTop = (o.topoPescoco === undefined ? -86 : o.topoPescoco) - pc;
+    var pesc = new Contorno([
+      { p: [xs - 6.9, y(yTop)], tag: 'baseCranioE' }, { p: [xs - 6.5, y(-81.5)], tag: 'pescocoE' }, { p: [xs - nb - 3.4, y(-77.6)], tag: 'trapezioE' }, { p: [xs - 4.6, y(-71.8)], tag: 'claviculaE' }, { p: [xs, y(-65.6)], tag: 'V' },
+      { p: [xs + 4.6, y(-71.8)], tag: 'claviculaD' }, { p: [xs + nb + 3.4, y(-77.6)], tag: 'trapezioD' }, { p: [xs + 6.5, y(-81.5)], tag: 'pescocoD' }, { p: [xs + 6.9, y(yTop)], tag: 'baseCranioD' }], { tens: 0.5 });
+    var pm = [];
+    [-1, 1].forEach(function (sg) {
+      pm.push({ tipo: 'crista', a: [xs + sg * 5.6, y(-85)], b: [xs + sg * 1.4, y(-72)], r0: 2.2, r1: 2.6, h0: 1.3, h1: 0.15, exp: 2 }); // esternocleidomastóideo (afina até a fúrcula)
+      pm.push({ tipo: 'cupula', c: [xs + sg * 5.6, y(-74.7)], r: [6.4, 3.0], rot: sg * -0.12, h: 0.4, exp: 2.6 }); // clavícula (volume longo e baixo)
+      pm.push({ tipo: 'cupula', c: [xs + sg * 6.0, y(-77)], r: [4.0, 2.8], h: -0.5, exp: 2 }); // fossa supraclavicular
+      pm.push({ tipo: 'plano', c: [xs + sg * 8.2, y(-79.5)], r: [4, 3.5], rot: 0, g: [-sg * 0.25, 0.2] }); // inclinação do trapézio
+    });
+    pm.push({ tipo: 'cupula', c: [xs, y(-83)], r: [3.2, 4.2], h: 1.0, exp: 2 }); // plano anterior do pescoço
+    pm.push({ tipo: 'cupula', c: [xs, y(-76.6)], r: [2.8, 2.0], h: -0.45, exp: 2 }); // fossa jugular
+    suav(pm); var peS = pesc.compilar();
+    function flap(sg) { var a = pesc.marco(sg < 0 ? 'pescocoE' : 'pescocoD'), b = pesc.marco(sg < 0 ? 'trapezioE' : 'trapezioD'), c = pesc.marco(sg < 0 ? 'claviculaE' : 'claviculaD'), v = pesc.marco('V');
+      var pts = [[a[0] + sg * 0.2, a[1] - 0.6], [b[0] + sg * 2.6, b[1] - 0.9], [c[0] + sg * 2.8, c[1] + 0.4], [v[0] + sg * 0.6, v[1] + 1.8], [v[0] + sg * 0.2, v[1] + 0.2], [c[0] + sg * 0.2, c[1] - 0.3], [b[0] + sg * 0.1, b[1] - 0.3]]; return new Contorno(pts.map(function (q) { return { p: q }; }), { tens: 0.4 }).compilar(); }
+    return { par: P, camisa: camisa, massasCamisa: Ms, formaCamisa: camisa.compilar(), ombro: ombro, pescoco: pesc, formaPescoco: peS, massasPescoco: pm, gola: [flap(-1), flap(1)], marcos: camisa.marcos(), xs: xs, xc: xc, dyCabeca: -pc, nb: nb };
+  }
+
   // ---------------------------------------------------------------- peça
   // o: dicionário de peça do Pintor + { comps:[forma|{f,vol,blur}], k } ; se houver várias comps, une com F.fundir (sub-regiões em pt.sub, na ordem das comps)
   function parte(o) {
@@ -219,6 +301,6 @@ var Anatomia = (function () {
     if (pt.forma.caixa && !pt.caixa) pt.caixa = pt.forma.caixa;
     return pt;
   }
-  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, parte: parte };
+  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, Tronco: Tronco, parte: parte };
 })();
 if (typeof module !== 'undefined') module.exports = Anatomia;
