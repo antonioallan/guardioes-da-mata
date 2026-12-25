@@ -1,0 +1,207 @@
+// Anatomia: construção anatômica orgânica (Fase 4.1). A geometria aqui é FERRAMENTA DE CONSTRUÇÃO: gera contornos, varreduras, massas e planos
+// que são compilados para o formato de peça que o renderizador do Pintor já consome (forma(ctx) + metadados). Não há pintura neste módulo.
+//   Contorno   — contorno fechado Hermite/Bézier com tangentes por vértice, tipos (liso|quina|junta), marcos anatômicos e consultas.
+//   Varredura  — generalização de F.tubo: larguras esquerda/direita independentes, seções variáveis, abaulados nomeados, estreitamento em juntas.
+//   Massa      — convexa/côncava/plano em COORDENADAS ANATÔMICAS (u ao longo do eixo, v através da largura) -> altura somada pelo motor.
+//   parte      — monta o dicionário de peça (com F.fundir para unir regiões numa só silhueta).
+var Anatomia = (function () {
+  var TAU = 6.283185307;
+  function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function mix(a, b, t) { return a + (b - a) * t; }
+
+  // ---------------------------------------------------------------- Contorno
+  function Contorno(vs, opc) {
+    if (!(this instanceof Contorno)) return new Contorno(vs, opc);
+    opc = opc || {}; this.tens = opc.tens === undefined ? 0.5 : opc.tens;
+    this.v = vs.map(function (q) { return { p: q.p.slice(), tipo: q.tipo || 'liso', tag: q.tag || null, tin: q.tin || null, tout: q.tout || null, ti: q.ti === undefined ? 1 : q.ti, to: q.to === undefined ? 1 : q.to }; });
+    this._seg = null;
+  }
+  Contorno.prototype._tang = function (i) {
+    var n = this.v.length, v = this.v[i], a = this.v[(i - 1 + n) % n].p, b = this.v[(i + 1) % n].p, p = v.p, tin, tout;
+    var dA = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1e-6, dB = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1e-6;
+    if (v.tipo === 'quina') { tin = [p[0] - a[0], p[1] - a[1]]; tout = [b[0] - p[0], b[1] - p[1]]; }
+    else {
+      var k = this.tens * (v.tipo === 'junta' ? 0.8 : 1), sx = (b[0] - a[0]) * k, sy = (b[1] - a[1]) * k, wi = 2 * dA / (dA + dB), wo = 2 * dB / (dA + dB);
+      tin = [sx * wi, sy * wi]; tout = [sx * wo, sy * wo];
+    }
+    if (v.tin) tin = v.tin; if (v.tout) tout = v.tout;
+    return { tin: [tin[0] * v.ti, tin[1] * v.ti], tout: [tout[0] * v.to, tout[1] * v.to] };
+  };
+  // segmentos Bézier cúbicos [P0,P1,P2,P3]
+  Contorno.prototype.segmentos = function () {
+    if (this._seg) return this._seg; var n = this.v.length, T = [], i, s = [];
+    for (i = 0; i < n; i++) T.push(this._tang(i));
+    for (i = 0; i < n; i++) { var j = (i + 1) % n, p0 = this.v[i].p, p3 = this.v[j].p; s.push([p0, [p0[0] + T[i].tout[0] / 3, p0[1] + T[i].tout[1] / 3], [p3[0] - T[j].tin[0] / 3, p3[1] - T[j].tin[1] / 3], p3]); }
+    return (this._seg = s);
+  };
+  function bez(s, t) { var u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [a * s[0][0] + b * s[1][0] + c * s[2][0] + d * s[3][0], a * s[0][1] + b * s[1][1] + c * s[2][1] + d * s[3][1]]; }
+  Contorno.prototype.pontos = function (m) { m = m || 12; var S = this.segmentos(), o = [], i, k; for (i = 0; i < S.length; i++) for (k = 0; k < m; k++) o.push(bez(S[i], k / m)); return o; };
+  Contorno.prototype.bbox = function () {
+    var P = this.pontos(16), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; P.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }); return [x0, y0, x1, y1];
+  };
+  Contorno.prototype.marco = function (tag) { for (var i = 0; i < this.v.length; i++) if (this.v[i].tag === tag) return this.v[i].p.slice(); return null; };
+  Contorno.prototype.marcos = function () { var o = {}; this.v.forEach(function (q) { if (q.tag) o[q.tag] = q.p.slice(); }); return o; };
+  Contorno.prototype.contem = function (x, y) { var P = this.pontos(8), d = false, i, j; for (i = 0, j = P.length - 1; i < P.length; j = i++) if (((P[i][1] > y) !== (P[j][1] > y)) && (x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0])) d = !d; return d; };
+  Contorno.prototype.maisProximo = function (x, y) {
+    var S = this.segmentos(), best = { d: 1e9 }, i, k; for (i = 0; i < S.length; i++) for (k = 0; k <= 16; k++) { var q = bez(S[i], k / 16), d = Math.hypot(q[0] - x, q[1] - y); if (d < best.d) best = { d: d, p: q, seg: i, t: k / 16 }; } return best;
+  };
+  Contorno.prototype.area = function () { var P = this.pontos(8), a = 0, i; for (i = 0; i < P.length; i++) { var q = P[(i + 1) % P.length]; a += P[i][0] * q[1] - q[0] * P[i][1]; } return Math.abs(a) / 2; };
+  // métricas de leitura da silhueta: inflexões (alternância côncavo/convexo), curvatura e nº de quinas — usadas na validação
+  Contorno.prototype.metricas = function () {
+    var P = this.pontos(4), n = P.length, i, prev = 0, infl = 0, quinas = 0, cm = 0, soma = 0, nn = 0;
+    for (i = 0; i < n; i++) {
+      var a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], a1 = Math.atan2(b[1] - a[1], b[0] - a[0]), a2 = Math.atan2(c[1] - b[1], c[0] - b[0]), da = a2 - a1; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      var cu = Math.abs(da) / (Math.hypot(c[0] - b[0], c[1] - b[1]) + 1e-6); soma += cu; nn++; if (cu > cm) cm = cu; if (Math.abs(da) > 0.5) quinas++;
+      if (Math.abs(da) > 0.004) { var sg = da > 0 ? 1 : -1; if (prev && sg !== prev) infl++; prev = sg; }
+    }
+    return { inflexoes: infl, curvaturaMax: cm, curvaturaMedia: soma / nn, quinas: quinas, area: this.area(), vertices: this.v.length };
+  };
+  Contorno.prototype.compilar = function (opc) {
+    var S = this.segmentos(), bb = this.bbox(), self = this;
+    var f = function (c) { c.beginPath(); c.moveTo(S[0][0][0], S[0][0][1]); for (var i = 0; i < S.length; i++) c.bezierCurveTo(S[i][1][0], S[i][1][1], S[i][2][0], S[i][2][1], S[i][3][0], S[i][3][1]); c.closePath(); c.fill(); };
+    f.caixa = [bb[0] - 2, bb[1] - 2, bb[2] + 2, bb[3] + 2]; f.contorno = self; if (opc && opc.guia) f.guia = opc.guia; return f;
+  };
+  // atalho: lista de pontos [x,y] -> Contorno liso (compatível com F.organica)
+  Contorno.deLista = function (pts, tens, tags) { return new Contorno(pts.map(function (p, i) { return { p: p, tag: tags && tags[i] || null }; }), { tens: tens }); };
+
+  // ---------------------------------------------------------------- Varredura
+  function pchip(xs, ys) { // interpolação monotônica cúbica (sem sobrepasso entre seções)
+    var n = xs.length, h = [], d = [], m = [], i; for (i = 0; i < n - 1; i++) { h.push(xs[i + 1] - xs[i]); d.push((ys[i + 1] - ys[i]) / h[i]); }
+    m[0] = d[0] || 0; m[n - 1] = d[n - 2] || 0; for (i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]);
+    return function (x) {
+      if (x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1]; var k = 0; while (x > xs[k + 1]) k++;
+      var t = (x - xs[k]) / h[k], t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h[k] * m[k] + (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h[k] * m[k + 1];
+    };
+  }
+  // o = { eixo:[[x,y],...] (juntas), secoes:[{u,e,d}], abaulados:[{nome,u,lado:'e'|'d'|'ambos',amp,larg,h}], juntas:[{u,fator,larg,nome}], cap:{ini,fim}, passo }
+  // Eixo: spline de Catmull-Rom pelas juntas, parâmetro u = índice da junta (0 = ombro, 1 = cotovelo, 2 = punho). 'e' = lado esquerdo de quem percorre o eixo (tela com y para baixo).
+  function Varredura(o) {
+    if (!(this instanceof Varredura)) return new Varredura(o);
+    this.o = o; var J = this.J = o.eixo, n = J.length, S = o.secoes.slice().sort(function (a, b) { return a.u - b.u; });
+    this.fe = pchip(S.map(function (q) { return q.u; }), S.map(function (q) { return q.e; })); this.fd = pchip(S.map(function (q) { return q.u; }), S.map(function (q) { return q.d; }));
+    this.ab = o.abaulados || []; this.jt = o.juntas || []; this.passo = o.passo || 0.04; this.umax = n - 1; this.cap = o.cap || {};
+  }
+  Varredura.prototype.eixo = function (u) { // ponto, tangente unitária e velocidade |dP/du|
+    var J = this.J, n = J.length, i = cl(Math.floor(u), 0, n - 2), t = u - i, p0 = J[Math.max(i - 1, 0)], p1 = J[i], p2 = J[i + 1], p3 = J[Math.min(i + 2, n - 1)], t2 = t * t, t3 = t2 * t;
+    var m1x = (p2[0] - p0[0]) * 0.5, m1y = (p2[1] - p0[1]) * 0.5, m2x = (p3[0] - p1[0]) * 0.5, m2y = (p3[1] - p1[1]) * 0.5;
+    if (i === 0) { m1x = p2[0] - p1[0]; m1y = p2[1] - p1[1]; } if (i === n - 2) { m2x = p2[0] - p1[0]; m2y = p2[1] - p1[1]; }
+    var h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2, x = h00 * p1[0] + h10 * m1x + h01 * p2[0] + h11 * m2x, y = h00 * p1[1] + h10 * m1y + h01 * p2[1] + h11 * m2y;
+    var dx = (6 * t2 - 6 * t) * p1[0] + (3 * t2 - 4 * t + 1) * m1x + (-6 * t2 + 6 * t) * p2[0] + (3 * t2 - 2 * t) * m2x, dy = (6 * t2 - 6 * t) * p1[1] + (3 * t2 - 4 * t + 1) * m1y + (-6 * t2 + 6 * t) * p2[1] + (3 * t2 - 2 * t) * m2y, sp = Math.hypot(dx, dy) || 1;
+    if (u < 0) { var e0 = this.eixo(0); return { p: [e0.p[0] + e0.t[0] * e0.v * u, e0.p[1] + e0.t[1] * e0.v * u], t: e0.t, v: e0.v }; }
+    if (u > this.umax) { var e1 = this.eixo(this.umax); return { p: [e1.p[0] + e1.t[0] * e1.v * (u - this.umax), e1.p[1] + e1.t[1] * e1.v * (u - this.umax)], t: e1.t, v: e1.v }; }
+    return { p: [x, y], t: [dx / sp, dy / sp], v: sp };
+  };
+  Varredura.prototype.largura = function (u) {
+    var e = this.fe(u), d = this.fd(u), i, q, du, w;
+    for (i = 0; i < this.ab.length; i++) { q = this.ab[i]; du = (u - q.u) / q.larg; if (Math.abs(du) >= 1) continue; w = Math.pow(1 - du * du, 2) * q.amp; if (q.lado !== 'd') e += w; if (q.lado !== 'e') d += w; }
+    for (i = 0; i < this.jt.length; i++) { q = this.jt[i]; du = (u - q.u) / (q.larg || 0.2); if (Math.abs(du) >= 1) continue; w = 1 - (1 - q.fator) * Math.pow(1 - du * du, 2); e *= w; d *= w; }
+    return { e: Math.max(0.3, e), d: Math.max(0.3, d) };
+  };
+  // ponto em coordenadas anatômicas: u ao longo do eixo; v em [-1,1] (+1 = borda do lado 'e', -1 = borda do lado 'd', 0 = eixo)
+  Varredura.prototype.ponto = function (u, v) { var a = this.eixo(u), w = this.largura(u), nx = a.t[1], ny = -a.t[0], k = v >= 0 ? v * w.e : v * w.d; return [a.p[0] + nx * k, a.p[1] + ny * k]; };
+  Varredura.prototype.contorno = function (u0, u1, opc) {
+    opc = opc || {}; if (u0 === undefined) u0 = 0; if (u1 === undefined) u1 = this.umax;
+    var us = [], u, i, st = this.passo, extra = [];
+    this.ab.forEach(function (q) { if (q.u > u0 && q.u < u1) extra.push([q.u, q.nome]); }); this.jt.forEach(function (q) { if (q.u > u0 && q.u < u1) extra.push([q.u, q.nome]); });
+    for (u = u0; u < u1 - 1e-6; u += st) us.push([u, null]); us.push([u1, null]);
+    extra.forEach(function (q) { us.push([q[0], q[1]]); }); us.sort(function (a, b) { return a[0] - b[0]; });
+    // sem pontos quase coincidentes (tangentes degeneradas): mantém o que tem marco; as pontas u0/u1 nunca saem
+    var lim = st * 0.3, un = []; us.forEach(function (q, i) { var last = un[un.length - 1]; if (last && q[0] - last[0] < lim) { if (q[1] && !last[1] && last[0] !== u0 && last[0] !== u1) un[un.length - 1] = q; else if (q[1] && !last[1]) { /* ponta: mantém, descarta o marco */ } return; } un.push(q); }); us = un;
+    var capI = opc.capIni === undefined ? (this.cap.ini === undefined ? 0.9 : this.cap.ini) : opc.capIni, capF = opc.capFim === undefined ? (this.cap.fim === undefined ? 0.9 : this.cap.fim) : opc.capFim;
+    var L = [], R = [], self = this; us.forEach(function (q) {
+      var a = self.eixo(q[0]), w = self.largura(q[0]), nx = a.t[1], ny = -a.t[0];
+      L.push({ p: [a.p[0] + nx * w.e, a.p[1] + ny * w.e], tag: q[1] ? q[1] + '.e' : null, tipo: q[1] && self.jt.some(function (j) { return j.nome === q[1]; }) ? 'junta' : 'liso' }); R.push({ p: [a.p[0] - nx * w.d, a.p[1] - ny * w.d], tag: q[1] ? q[1] + '.d' : null, tipo: q[1] && self.jt.some(function (j) { return j.nome === q[1]; }) ? 'junta' : 'liso' });
+    });
+    function capa(u, f, ini) { // pontos da tampa (semi-elipse), do lado 'e' ao 'd' (fim) ou do 'd' ao 'e' (início)
+      var a = self.eixo(u), w = self.largura(u), nx = a.t[1], ny = -a.t[0], out = [], k, fi, s, fw, dir = ini ? -1 : 1;
+      for (k = 1; k <= 3; k++) { fi = Math.PI * k / 4; s = (w.e - w.d) / 2 + (w.e + w.d) / 2 * Math.cos(ini ? Math.PI - fi : fi); fw = dir * f * (w.e + w.d) / 2 * Math.sin(fi); out.push({ p: [a.p[0] + nx * s + a.t[0] * fw, a.p[1] + ny * s + a.t[1] * fw], tipo: 'liso' }); }
+      return out;
+    }
+    var vs = L.slice(); if (capF > 0) vs = vs.concat(capa(u1, capF, false)); else { vs[vs.length - 1].tipo = 'quina'; R[R.length - 1].tipo = 'quina'; }
+    vs = vs.concat(R.slice().reverse()); if (capI > 0) vs = vs.concat(capa(u0, capI, true)); else { vs[0].tipo = 'quina'; vs[L.length + (capF > 0 ? 3 : 0)].tipo = 'quina'; }
+    return new Contorno(vs, { tens: 0.5 });
+  };
+  Varredura.prototype.guia = function (u0, u1) { var o = [], u, st = 0.1; u0 = u0 === undefined ? 0 : u0; u1 = u1 === undefined ? this.umax : u1; for (u = u0; u <= u1 + 1e-6; u += st) { var a = this.eixo(u), w = this.largura(u); o.push([a.p[0], a.p[1], (w.e + w.d) / 2]); } return o; };
+  Varredura.prototype.forma = function (u0, u1, opc) { var c = this.contorno(u0, u1, opc), f = c.compilar(); f.guia = this.guia(u0, u1); f.varredura = this; return f; };
+  // massas em coordenadas anatômicas (ver aplicarMassas no Pintor). Cada uma vira uma massa de mundo.
+  // {tipo:'cupula', u, v, ru, rv, h}  ru em unidades de u (junta), rv em fração da meia-largura; {tipo:'crista', u0,u1,v,r,h0,h1}; {tipo:'plano', u,v,ru,rv,ga,gc}
+  Varredura.prototype.massas = function (lst) {
+    var self = this, out = []; (lst || []).forEach(function (m) {
+      var a, w, nx, ny, ww, c;
+      if (m.tipo === 'crista') { var wA = self.largura(m.u0), wB = self.largura(m.u1); out.push({ tipo: 'crista', a: self.ponto(m.u0, m.v), b: self.ponto(m.u1, m.v), r0: m.r0 === undefined ? m.r : m.r0, r1: m.r1 === undefined ? m.r : m.r1, h0: m.h0, h1: m.h1 === undefined ? m.h0 : m.h1, exp: m.exp }); return; }
+      a = self.eixo(m.u); w = self.largura(m.u); nx = a.t[1]; ny = -a.t[0]; ww = (w.e + w.d) / 2; c = self.ponto(m.u, m.v || 0);
+      var rot = Math.atan2(a.t[1], a.t[0]), r = [Math.max(0.5, m.ru * a.v), Math.max(0.5, m.rv * ww)];
+      if (m.tipo === 'plano') out.push({ tipo: 'plano', c: c, r: r, rot: rot, g: [a.t[0] * m.ga + nx * m.gc, a.t[1] * m.ga + ny * m.gc] });
+      else out.push({ tipo: 'cupula', c: c, r: r, rot: rot, h: m.h, exp: m.exp });
+    });
+    // massas automáticas dos abaulados que declaram altura h
+    this.ab.forEach(function (q) { if (!q.h) return; var lados = q.lado === 'ambos' ? [1, -1] : [q.lado === 'e' ? 1 : -1]; lados.forEach(function (sg) { var a = self.eixo(q.u), w = self.largura(q.u), c = self.ponto(q.u, sg * 0.4); out.push({ tipo: 'cupula', c: c, r: [Math.max(0.5, q.larg * 0.9 * a.v), Math.max(0.5, 0.55 * (w.e + w.d) / 2)], rot: Math.atan2(a.t[1], a.t[0]), h: q.h }); }); });
+    return out;
+  };
+
+
+  // ---------------------------------------------------------------- Cabeca (fase 4.2A)
+  // Cabeça por marcos anatômicos: UM contorno Hermite (calota craniana, testa, têmporas, zigomas, maxila, ângulos da mandíbula, queixo), massas/planos faciais
+  // (testa, arcada, órbitas côncavas, zigoma, transição da bochecha, maxila, mandíbula, queixo, nariz com ponte/ponta/asas/planos laterais) e marcos de feições
+  // para o Rosto(). Todas as proporções vêm de parâmetros (variação de crânio/mandíbula/queixo/zigoma) e a expressão é deslocamento de marcos.
+  // o: { cx, cy, larg, alt, dir, olhoW, olhoH, olhoY, narizY, bocaY, expr:'bravo'|'serio'|'doce', topo, queixo (y), forma:{cranio,zigoma,mandibula,queixo,testa}, oy }
+  function Cabeca(o) {
+    var W = o.larg, H = o.alt, d = (o.dir || 0) * W * 0.07, fm = o.forma || {}, kc = fm.cranio === undefined ? 1 : fm.cranio, kz = fm.zigoma === undefined ? 1 : fm.zigoma, kj = fm.mandibula === undefined ? 1 : fm.mandibula, kq = fm.queixo === undefined ? 1 : fm.queixo, giro = o.giro === undefined ? (o.dir || 0) : o.giro;
+    var cx = o.cx, T = o.topo, Q = o.queixo, HH = Q - T, expr = o.expr || 'serio', yy = function (f) { return T + f * HH; };
+    // ---- feições (mesmas proporções do Rosto original) ----
+    var ew = W * (o.olhoW || 0.255), eh = W * (o.olhoH || 0.15), sep = W * 0.46, ey = o.cy + H * (o.olhoY === undefined ? -0.04 : o.olhoY), xc = cx + d;
+    var exs = [xc - sep / 2, xc + sep / 2], tilt = expr === 'bravo' ? 1 : expr === 'doce' ? -0.7 : 0.1, by = ey - eh * (expr === 'doce' ? 1.5 : 1.4), esp = 0;
+    var sobrInt = [], sobrPico = [], sobrExt = [];
+    exs.forEach(function (ex, i) { var lado = i ? 1 : -1; sobrInt.push([ex - lado * ew * 0.62, by + tilt * eh * 0.5]); sobrPico.push([ex - lado * ew * 0.05, by - eh * 0.22 + tilt * eh * 0.05]); sobrExt.push([ex + lado * ew * 0.74, by + eh * 0.12 - tilt * eh * 0.2]); });
+    var nt = (o.nariz && o.nariz.tam) || 1, nx = cx + d * 1.15, nTop = ey + eh * 0.35, nBot = o.cy + H * (o.narizY === undefined ? 0.2 : o.narizY), nw = W * 0.062 * nt, tipY = nBot - nw * 0.3;
+    var my = o.cy + H * (o.bocaY === undefined ? 0.36 : o.bocaY), mw = W * 0.27, mx = cx + d * 1.1, smile = o.sorriso || (expr === 'doce' ? 0.34 : expr === 'bravo' ? -0.12 : 0);
+    var com = [[mx - mw / 2, my - smile * H * 0.2], [mx + mw / 2, my - smile * H * 0.2]];
+    // ---- contorno: tabela (fração da altura, meia-largura, tag, tipo, escala de tangente) ----
+    var tab = [
+      [0.06, 10.8 * kc, 'coroa'], [0.17, 15.8 * kc * (fm.testa || 1), 'frontal'], [0.30, 18.2 * kc, 'tempora'], [0.40, 17.9 * (kc + kz) / 2, 'frontotemporal'],
+      [0.51, 18.5 * kz, 'zigoma', 'liso', 0.9], [0.63, 17.8 * (kz * 0.6 + kj * 0.4), 'malar'], [0.765, 17.0 * kj, 'gonio', 'junta', 0.62], [0.89, 11.6 * kj, 'corpoMandibula'], [0.975, 6.6 * kq, 'mentoLateral', 'junta', 0.7]];
+    var cc = o.cxC === undefined ? xc : o.cxC, vs = [{ p: [cc - 0.5, yy(0)], tag: 'topo' }], i, k, sg;
+    function lado(sgn, nome, extra) { // sgn=+1: direita da tela (descendo); -1: esquerda (subindo)
+      var ar = tab.slice(); if (sgn < 0) ar.reverse(); ar.forEach(function (t) { var f = t[0], hw = t[1] * (sgn > 0 ? 1 - 0.10 * giro : 1 + 0.05 * giro), xcI = cc + giro * 0.8 * Math.min(1, Math.max(0, (f - 0.25) * 3)); vs.push({ p: [xcI + sgn * hw, yy(f)], tag: t[2] + (sgn > 0 ? 'D' : 'E'), tipo: t[3] || 'liso', ti: t[4] || 1, to: t[4] || 1 }); });
+    }
+    lado(1); vs.push({ p: [cc + giro * 0.8, yy(1.0)], tag: 'mento', ti: 0.8, to: 0.8 }); lado(-1);
+    var contorno = new Contorno(vs, { tens: 0.5 });
+    // ---- massas e planos ----
+    var Ms = [], zig = [contorno.marco('zigomaE'), contorno.marco('zigomaD')], gon = [contorno.marco('gonioE'), contorno.marco('gonioD')], ment = [contorno.marco('mentoLateralE'), contorno.marco('mentoLateralD')];
+    Ms.push({ tipo: 'cupula', c: [xc - 5.8, yy(0.19)], r: [6.8, 5.2], rot: -0.15, h: 1.6 }, { tipo: 'cupula', c: [xc + 5.8, yy(0.19)], r: [6.8, 5.2], rot: 0.15, h: 1.6 }, { tipo: 'plano', c: [xc, yy(0.11)], r: [13.5, 6.5], rot: 0, g: [0, 0.16] }); // testa
+    exs.forEach(function (ex, i) {
+      var l = i ? 1 : -1, bi = sobrInt[i], bp = sobrPico[i], bo = sobrExt[i];
+      Ms.push({ tipo: 'crista', a: [bi[0], bi[1] - 0.6], b: [bo[0] + l * 1.2, bo[1] - 0.2], r0: 2.7, r1: 2.3, h0: 2.2, h1: 1.2 }); // arcada superciliar
+      Ms.push({ tipo: 'cupula', c: [ex, ey + eh * 0.1], r: [ew * 1.05, eh * 2.0], h: -2.2, exp: 1.8 }); // órbita côncava
+      Ms.push({ tipo: 'crista', a: [zig[i][0] - l * 1.5, zig[i][1] + 0.5], b: [ex + l * ew * 0.35, ey + eh * 2.3], r0: 3.6, r1: 3.0, h0: 2.8, h1: 2.0 }); // zigoma (osso malar)
+      Ms.push({ tipo: 'cupula', c: [ex + l * 1.5, ey + eh * 4.2], r: [6.4, 5.4], h: -0.6, exp: 2.5 }); // transição da bochecha (fossa sob o zigoma)
+      Ms.push({ tipo: 'cupula', c: [(gon[i][0] + ment[i][0]) / 2 + (-l) * 1.0, (gon[i][1] + ment[i][1]) / 2 - 1.5], r: [5.4, Math.abs(ment[i][1] - gon[i][1]) * 1.05], rot: l * 0.5, h: 1.0, exp: 2.5 }); // corpo da mandíbula
+      Ms.push({ tipo: 'cupula', c: [gon[i][0] - l * 3.8, gon[i][1] - 3], r: [6.2, 7.0], h: 1.1, exp: 2.5 }); // masseter / ângulo
+      Ms.push({ tipo: 'plano', c: [nx + (i ? 1 : -1) * 3.4, (nTop + tipY) / 2], r: [2.8, 5.4], rot: 0, g: [(i ? -0.2 : 0.2), 0] }); // plano lateral do nariz
+    });
+    Ms.push({ tipo: 'cupula', c: [xc, by - 0.5], r: [4.2, 2.6], h: 1.5 }); // glabela
+    Ms.push({ tipo: 'cupula', c: [mx, my - H * 0.07], r: [9.4, 5.2], h: 1.3, exp: 2.5 }); // maxila / lábio superior
+    Ms.push({ tipo: 'cupula', c: [xc + giro * 0.8, Q - 3.0], r: [6.8, 3.8], h: 2.3 }); // queixo
+    Ms.push({ tipo: 'cupula', c: [xc + giro * 0.8, my + H * 0.1], r: [7.0, 2.6], h: -0.7, exp: 2.5 }); // sulco mentolabial
+    Ms.push({ tipo: 'crista', a: [nx, nTop], b: [nx, tipY - 1.2], r0: 2.2, r1: 2.7, h0: 0.9, h1: 2.0, exp: 2.5 }); // ponte do nariz
+    Ms.push({ tipo: 'cupula', c: [nx, tipY], r: [nw * 1.5, nw * 1.35], h: 2.2, exp: 2.5 }); // ponta
+    [-1, 1].forEach(function (s) { Ms.push({ tipo: 'cupula', c: [nx + s * nw * 1.2, nBot - nw * 0.25], r: [nw * 1.25, nw * 1.1], h: 1.1, exp: 2.5 }); }); // asas
+    var bb = contorno.bbox();
+    var marcos = { olhoE: [exs[0], ey], olhoD: [exs[1], ey], olhoLarg: ew, olhoAlt: eh, sobrInt: sobrInt, sobrPico: sobrPico, sobrExt: sobrExt,
+      nariz: { x: nx, topo: nTop, base: nBot, larg: nw, ponta: tipY }, boca: [mx, my], comissuraE: com[0], comissuraD: com[1] };
+    if (o.expressaoMarcos) o.expressaoMarcos(marcos); // deslocamento livre de marcos (a expressão é dado, não desenho)
+    return { contorno: contorno, massas: Ms, marcos: marcos, forma: contorno.compilar(), bbox: bb, anat: { tipo: 'rosto', cx: xc, cy: o.cy, larg: W, alt: H }, ponto: function (t) { return contorno.marco(t); } };
+  }
+
+  // ---------------------------------------------------------------- peça
+  // o: dicionário de peça do Pintor + { comps:[forma|{f,vol,blur}], k } ; se houver várias comps, une com F.fundir (sub-regiões em pt.sub, na ordem das comps)
+  function parte(o) {
+    var pt = {}, k; for (k in o) if (k !== 'comps' && k !== 'k' && k !== 'empilhar') pt[k] = o[k];
+    var comps = o.comps || [o.forma];
+    if (comps.length > 1 || o.k !== undefined) { pt.forma = Pintor.forma.fundir(comps, { k: o.k, empilhar: o.empilhar }); } else pt.forma = comps[0].f || comps[0];
+    if (pt.forma.caixa && !pt.caixa) pt.caixa = pt.forma.caixa;
+    return pt;
+  }
+  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, parte: parte };
+})();
+if (typeof module !== 'undefined') module.exports = Anatomia;

@@ -1,0 +1,5 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Lenhador anatômico (fase 4.1)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}canvas{max-width:99vw}</style></head><body>
+<h3>Lenhador: original (esq.) × anatômico fase 4.1 (dir.) — padrão</h3><canvas id="c" width="1100" height="520"></canvas>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="lenhador.js"></script><script src="lenhador_anat.js"></script>
+<script>var c=document.getElementById('c').getContext('2d'),K=3.8;[[lenhadorNovo,300],[lenhadorAnat,800]].forEach(function(it){var s=it[0](0),r=Pintor.renderizar(s,{qualidade:'padrao'});c.drawImage(r,it[1]-s.ox*K,490-s.oy*K,r.width/r.escala*K,r.height/r.escala*K);});</script></body></html>

@@ -1,0 +1,23 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pintor: fase 3 (pintura à mão)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}h2{margin:10px 0 2px}canvas{max-width:99vw;background:#6fb55a}small{display:block;opacity:.9;margin:4px 12px}label{margin:0 6px}</style></head><body>
+<h2>Motor Pintor — A original · B fase 2.6 · C fase 3</h2><small id="info">Gerando...</small>
+<div><label><input type="radio" name="q" value="desempenho"> Desempenho</label><label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label></div>
+<canvas id="c" width="1200" height="1000"></canvas>
+<script src="../src/arte.js"></script><script src="../src/arte2.js"></script><script src="../src/arte3.js"></script><script src="../src/arte4.js"></script>
+<script src="pintor_f26.js"></script><script src="pintor_partes_f26.js"></script><script src="lenhador_f26.js"></script><script src="iara_f26.js"></script>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="lenhador.js"></script><script src="iara.js"></script>
+<script>
+function desenhar(q){
+  var cv=document.getElementById('c'), c=cv.getContext('2d'); c.fillStyle='#6fb55a'; c.fillRect(0,0,1200,1000);
+  var K=3.5, T=[];
+  [['lenhador',function(c,x,y){c.save();c.translate(x,y);c.scale(K*0.8,K*0.8);Arte.inimigo(c,'lenhador',0.3,{face:1});c.restore();},lenhadorF26,lenhadorNovo,10],['iara',function(c,x,y){c.save();c.translate(x,y);c.scale(K*0.8,K*0.8);Arte.torre(c,'iara',3,null,0.3,{});c.restore();},iaraF26,iaraNova,500]].forEach(function(it){
+    var base=it[4]+440; it[1](c,150,base);
+    var sB=it[2](0), sC=it[3](0), t0=performance.now(), B=PintorF26.renderizar(sB,3), t1=performance.now(), C=Pintor.renderizar(sC,{qualidade:q}), t2=performance.now(); T.push((t1-t0).toFixed(0)+'→'+(t2-t1).toFixed(0));
+    c.drawImage(B,470-sB.ox*K,base-sB.oy*K,B.width/B.escala*K,B.height/B.escala*K); c.drawImage(C,850-sC.ox*K,base-sC.oy*K,C.width/C.escala*K,C.height/C.escala*K);
+    c.fillStyle='#fff'; c.font='bold 18px sans-serif'; c.fillText('A original',60,it[4]+24); c.fillText('B fase 2.6',420,it[4]+24); c.fillText('C fase 3',800,it[4]+24);
+  });
+  document.getElementById('info').textContent='Tempo por imagem (ms), B→C ('+q+'): lenhador '+T[0]+' · iara '+T[1];
+}
+document.querySelectorAll('input[name=q]').forEach(function(r){r.addEventListener('change',function(){desenhar(r.value)})}); desenhar('padrao');
+</script></body></html>
