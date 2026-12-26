@@ -1,0 +1,21 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lenhador: composição do ombro e preensão (fase 4.2E.2)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}canvas{max-width:99vw;background:#6fb55a}small{display:block;margin:4px 12px}label{margin:0 6px}</style></head><body>
+<h3>Polegar para cima (4.2E.2) × versão anterior (4.2E.1): preensão da mão direita</h3><small id="info">Gerando...</small>
+<div><label><input type="radio" name="v" value="completo" checked> Personagem completo</label><label><input type="radio" name="v" value="ombro"> Ombro (zoom)</label><label><input type="radio" name="v" value="mao"> Mão do machado (zoom)</label><label><input type="radio" name="v" value="punho"> Punho (zoom grande)</label>
+<label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label></div>
+<canvas id="c" width="1500" height="640"></canvas>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="lenhador.js"></script><script src="lenhador_cabeca.js"></script><script src="lenhador_tronco.js"></script><script src="lenhador_bracos.js"></script><script src="lenhador_maos.js"></script><script src="lenhador_maos_f42e.js"></script><script src="lenhador_composicao_f42e1.js"></script><script src="lenhador_composicao_f42e2.js"></script>
+<script>
+function desenhar(){
+  var v=document.querySelector('input[name=v]:checked').value,q=document.querySelector('input[name=q]:checked').value,c=document.getElementById('c').getContext('2d'),t0=performance.now();
+  c.fillStyle='#6fb55a';c.fillRect(0,0,1500,640);c.fillStyle='#fff';c.font='bold 14px sans-serif';
+  var L=[['original',function(){return lenhadorNovo(0)}],['4.2E.1 (polegar embaixo)',function(){return lenhadorComposicao42E1(0,{corpo:CORPOS_COMP42E1.padrao})}],['4.2E.2 (polegar para cima)',function(){return lenhadorComposicao42E2(0,{corpo:CORPOS_COMP42E2.padrao})}],['4.2E.2 robusto',function(){return lenhadorComposicao42E2(0,{corpo:CORPOS_COMP42E2.robusto})}],['4.2E.2 esguio',function(){return lenhadorComposicao42E2(0,{corpo:CORPOS_COMP42E2.esguio})}]];
+  var reg=v=='ombro'?[-2,-106,52,66,6.2]:v=='mao'?[6,-72,38,32,9]:v=='punho'?[8,-70,34,28,12]:null;
+  if(v=='ombro'||v=='mao'||v=='punho')L=L.slice(1);
+  L.forEach(function(it,i){var s=it[1](),r=Pintor.renderizar(s,{qualidade:q});
+    if(reg){var w=reg[2]*reg[4],h=reg[3]*reg[4],x=4+i*(w+8);if(x+w<=1500){c.drawImage(r,(reg[0]+s.ox)*r.escala,(reg[1]+s.oy)*r.escala,reg[2]*r.escala,reg[3]*r.escala,x,24,w,h);c.fillText(it[0],x+4,16);}}
+    else{c.drawImage(r,4+i*298,24,r.width/r.escala*2.6,r.height/r.escala*2.6);c.fillText(it[0],8+i*298,16);}});
+  document.getElementById('info').textContent='Renderizado em '+(performance.now()-t0).toFixed(0)+' ms ('+q+')';
+}
+document.querySelectorAll('input').forEach(function(r){r.addEventListener('change',desenhar)});desenhar();
+</script></body></html>
