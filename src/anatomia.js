@@ -358,10 +358,10 @@ var Anatomia = (function () {
   // Mão anatômica estilizada, no MESMO referencial da P.Mao original (u: direção dos dedos; v: lado do polegar; x,y,ang,k,lado do chamador), de modo que pose, escala e ligação ao punho se preservam.
   // Palma = um Contorno com marcos (punho, tenar, hipotênar, metacarpos, comissura do polegar, linha dos nós); dedos = Varredura de 3 falanges (raiz→MCF→IFP→IFD→ponta) com nós
   // das articulações como abaulados e ponta afinada; polegar = Varredura (metacarpo→MCF→IF→ponta) que nasce da eminência tenar. Retorna formas, massas e marcos; a montagem em peças fica no protótipo.
-  var PAR_MAO = { larguraPalma: 1, comprimentoPalma: 1, volumeTenar: 1, volumeHipotenar: 1, comprimentoDedos: 1, espessuraDedos: 1, volumeArticulacoes: 1, comprimentoPolegar: 1, aberturaDedos: 1, curvaturaPreensao: 0.8, orientacao: 0 };
-  var LIM_MAO = { larguraPalma: [0.75, 1.3], comprimentoPalma: [0.7, 1.3], volumeTenar: [0.4, 1.6], volumeHipotenar: [0.4, 1.6], comprimentoDedos: [0.6, 1.4], espessuraDedos: [0.7, 1.4], volumeArticulacoes: [0, 1.8], comprimentoPolegar: [0.7, 1.35], aberturaDedos: [0, 2.5], curvaturaPreensao: [0, 1.8], orientacao: [-1, 1] };
+  var PAR_MAO = { larguraPalma: 1, comprimentoPalma: 1, volumeTenar: 1, volumeHipotenar: 1, comprimentoDedos: 1, espessuraDedos: 1, volumeArticulacoes: 1, comprimentoPolegar: 1, aberturaDedos: 1, curvaturaPreensao: 0.8, orientacao: 0, espacamentoDedos: 1, curvaturaDedos: [1, 1, 1, 1], anguloDedos: [0, 0, 0, 0], curvaturaPolegar: 1, anguloPolegar: 0 };
+  var LIM_MAO = { larguraPalma: [0.75, 1.3], comprimentoPalma: [0.7, 1.3], volumeTenar: [0.4, 1.6], volumeHipotenar: [0.4, 1.6], comprimentoDedos: [0.6, 1.4], espessuraDedos: [0.7, 1.4], volumeArticulacoes: [0, 1.8], comprimentoPolegar: [0.7, 1.35], aberturaDedos: [0, 2.5], curvaturaPreensao: [0, 1.8], orientacao: [-1, 1], espacamentoDedos: [0.8, 1.5], curvaturaDedos: [0, 2], anguloDedos: [-0.6, 0.6], curvaturaPolegar: [0.3, 1.8], anguloPolegar: [-0.7, 0.7] };
   function Mao(o) {
-    var P = {}, k; for (k in PAR_MAO) P[k] = cl((o.par && o.par[k] !== undefined) ? o.par[k] : PAR_MAO[k], LIM_MAO[k][0], LIM_MAO[k][1]);
+    var P = {}, k; for (k in PAR_MAO) { var vv = (o.par && o.par[k] !== undefined) ? o.par[k] : PAR_MAO[k]; P[k] = Array.isArray(PAR_MAO[k]) ? PAR_MAO[k].map(function (d, i) { return cl(Array.isArray(vv) && vv[i] !== undefined ? vv[i] : d, LIM_MAO[k][0], LIM_MAO[k][1]); }) : cl(vv, LIM_MAO[k][0], LIM_MAO[k][1]); }
     if (o.curl !== undefined) P.curvaturaPreensao = cl(o.curl, LIM_MAO.curvaturaPreensao[0], LIM_MAO.curvaturaPreensao[1]);
     var kk = o.k || 1, lado = o.lado || 1, A0 = o.ang || 0, dorso = (o.vista || 'dorso') === 'dorso';
     // a orientação gira a mão em torno do punho (o punho não sai do lugar)
@@ -377,19 +377,19 @@ var Anatomia = (function () {
     var vs = [3.55, 1.2, -1.2, -3.5], us = [3.5, 4.1, 3.9, 3.1], L = [8.2, 9.2, 8.4, 6.6].map(function (v, i) { return v * P.comprimentoDedos * (i === 0 ? 0.97 : i === 2 ? 0.995 : 1); }), rad = [1.32, 1.36, 1.28, 1.12].map(function (v) { return v * P.espessuraDedos; }), flex = [1.0, 1.08, 1.15, 1.22], nomes = ['indicador', 'medio', 'anelar', 'minimo'];
     var curl = P.curvaturaPreensao, fan = [0.05, 0.0, -0.05, -0.12].map(function (v) { return v * P.aberturaDedos * 1.6; }), seg = [0.48, 0.3, 0.22], vA = P.volumeArticulacoes, dedos = [], mc = {}, n, j;
     for (n = 0; n < 4; n++) {
-      var base = T(pu(us[n]) - 0.7, pv(vs[n], 1)), a = ang + fan[n] * lado, pts = [base.slice()], cx0 = base[0], cy0 = base[1];
+      var base = T(pu(us[n]) - 0.7, pv(vs[n] * P.espacamentoDedos, 1)), a = ang + (fan[n] + P.anguloDedos[n]) * lado, curlN = curl * P.curvaturaDedos[n], pts = [base.slice()], cx0 = base[0], cy0 = base[1];
       cx0 += Math.cos(a) * 0.9 * kk; cy0 += Math.sin(a) * 0.9 * kk; pts.push([cx0, cy0]); // raiz -> metacarpofalângica
-      for (j = 0; j < 3; j++) { a += (curl * flex[n] * [0.55, 0.85, 0.7][j]) * lado; var len = L[n] * seg[j] * kk; cx0 += Math.cos(a) * len; cy0 += Math.sin(a) * len; pts.push([cx0, cy0]); }
+      for (j = 0; j < 3; j++) { a += (curlN * flex[n] * [0.55, 0.85, 0.7][j]) * lado; var len = L[n] * seg[j] * kk; cx0 += Math.cos(a) * len; cy0 += Math.sin(a) * len; pts.push([cx0, cy0]); }
       var r0 = rad[n] * kk, V = new Varredura({ eixo: pts, secoes: [{ u: 0, e: 0.95 * r0, d: 0.95 * r0 }, { u: 1, e: r0, d: r0 }, { u: 2, e: 0.88 * r0, d: 0.9 * r0 }, { u: 3, e: 0.8 * r0, d: 0.82 * r0 }, { u: 4, e: 0.6 * r0, d: 0.6 * r0 }],
         abaulados: [{ nome: 'ifp', u: 2, lado: 'ambos', amp: 0.2 * r0 * vA, larg: 0.3 }, { nome: 'ifd', u: 3, lado: 'ambos', amp: 0.13 * r0 * vA, larg: 0.26 }], cap: { ini: 0.3, fim: 0.45 } });
       var ms = V.massas([{ tipo: 'crista', u0: 1.1, u1: 3.6, v: 0, r0: r0 * 0.7, r1: r0 * 0.5, h0: 0.55 * r0 * 0.5, h1: 0.25 * r0 * 0.5, exp: 2 }, { tipo: 'cupula', u: 2, v: 0, ru: 0.25, rv: 0.6, h: 0.35 * vA, exp: 2.4 }]);
       var Vn = new Varredura({ eixo: pts, secoes: [{ u: 0, e: 0.5 * r0, d: 0.5 * r0 }, { u: 3, e: 0.5 * r0, d: 0.5 * r0 }, { u: 4, e: 0.4 * r0, d: 0.4 * r0 }], cap: { ini: 0.2, fim: 0.3 } });
-      var d = { nome: nomes[n], V: V, unha: Vn.forma(3.3, 3.92, { capIni: 0.3, capFim: 0.5 }), forma: V.forma(0, 4), massas: ms, pontos: pts, marcos: { raiz: pts[0], mcf: pts[1], ifp: pts[2], ifd: pts[3], ponta: pts[4] }, raio: r0, falanges: 3 };
+      var d = { nome: nomes[n], V: V, unha: Vn.forma(3.3, 3.92, { capIni: 0.3, capFim: 0.5 }), forma: V.forma(0, 4), formaFrente: V.forma(0, o.divisao || 2.4, { capFim: 0.4 }), formaAtras: V.forma((o.divisao || 2.4) - 0.2, 4, { capIni: 0.35 }), massas: ms, pontos: pts, marcos: { raiz: pts[0], mcf: pts[1], ifp: pts[2], ifd: pts[3], ponta: pts[4] }, raio: r0, falanges: 3 };
       dedos.push(d);
     }
     // ---- polegar: nasce do tenar; metacarpo -> MCF -> IF -> ponta (2 falanges) ----
-    var cmc = T(pu(-3.8), pv(4.2, 0.55)), ta = ang + lado * (0.75 - curl * 0.25), tp = [cmc.slice()], tx = cmc[0], ty = cmc[1], tl = [4.4 * P.comprimentoPolegar, 4.0 * P.comprimentoPolegar, 3.4 * P.comprimentoPolegar];
-    for (j = 0; j < 3; j++) { ta -= lado * [0.1, 0.2, 0.55][j] * (0.4 + curl * 0.9); tx += Math.cos(ta) * tl[j] * kk; ty += Math.sin(ta) * tl[j] * kk; tp.push([tx, ty]); }
+    var cmc = T(pu(-3.8), pv(4.2, 0.55)), ta = ang + lado * (0.75 - curl * 0.25 + P.anguloPolegar), tp = [cmc.slice()], tx = cmc[0], ty = cmc[1], tl = [4.4 * P.comprimentoPolegar, 4.0 * P.comprimentoPolegar, 3.4 * P.comprimentoPolegar];
+    for (j = 0; j < 3; j++) { ta -= lado * [0.1, 0.2, 0.55][j] * (0.4 + curl * 0.9) * P.curvaturaPolegar; tx += Math.cos(ta) * tl[j] * kk; ty += Math.sin(ta) * tl[j] * kk; tp.push([tx, ty]); }
     var tr = 2.0 * kk * (0.85 + 0.15 * vt), TV = new Varredura({ eixo: tp, secoes: [{ u: 0, e: tr * 1.15, d: tr * 1.15 }, { u: 1, e: tr * 0.85, d: tr * 0.85 }, { u: 2, e: tr * 0.7, d: tr * 0.72 }, { u: 3, e: tr * 0.52, d: tr * 0.52 }], abaulados: [{ nome: 'mcf', u: 1, lado: 'ambos', amp: 0.16 * tr * vA, larg: 0.3 }, { nome: 'if', u: 2, lado: 'ambos', amp: 0.12 * tr * vA, larg: 0.26 }], cap: { ini: 0.3, fim: 0.45 } });
     var TN = new Varredura({ eixo: tp, secoes: [{ u: 0, e: 0.5 * tr, d: 0.5 * tr }, { u: 3, e: 0.45 * tr, d: 0.45 * tr }], cap: { ini: 0.2, fim: 0.3 } });
     var polegar = { V: TV, unha: TN.forma(2.35, 2.95, { capIni: 0.3, capFim: 0.5 }), forma: TV.forma(0, 3), pontos: tp, massas: TV.massas([{ tipo: 'cupula', u: 0.3, v: 0, ru: 0.7, rv: 0.9, h: 0.7 * vt, exp: 2.2 }]), marcos: { base: tp[0], cmc: TV.eixo(0.3).p, mcf: tp[1], if: tp[2], ponta: tp[3] }, falanges: 2 };
