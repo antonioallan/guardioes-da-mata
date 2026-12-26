@@ -1,0 +1,21 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iara: cabeça e pescoço anatômicos (fase 4.5B)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}canvas{max-width:99vw;background:#6fb55a}small{display:block;margin:4px 12px}label{margin:0 6px;white-space:nowrap}</style></head><body>
+<h3>Iara original (esq.) × cabeça e pescoço anatômicos 4.5B (dir.)</h3><small id="info">Gerando...</small>
+<div><label><input type="radio" name="v" value="cabeca" checked> Cabeça</label><label><input type="radio" name="v" value="pescoco"> Pescoço</label><label><input type="radio" name="v" value="nua"> Cabeça nua</label><label><input type="radio" name="v" value="completa"> Personagem completa</label><label><input type="radio" name="v" value="normal"> Tamanho normal (1x / 1,4x / 2x)</label>
+<label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label><label><input type="checkbox" id="rec" checked> Reconstrução ligada (dir.)</label></div>
+<canvas id="c" width="1060" height="640"></canvas>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="iara.js"></script><script src="iara_cabeca_f45b.js"></script>
+<script>
+function desenhar(){
+  var v=document.querySelector('input[name=v]:checked').value,q=document.querySelector('input[name=q]:checked').value,rec=document.getElementById('rec').checked,c=document.getElementById('c').getContext('2d'),t0=performance.now();
+  c.fillStyle='#6fb55a';c.fillRect(0,0,1060,640);
+  var sA=iaraNova(0),sN=iaraCabeca45B(0,{reconstrucao:rec,nu:v=='nua'});
+  if(v=='nua')sA.partes=sA.partes.filter(function(x){return !(x.mat=='cabelo'&&x.cor!='#2c2050')&&!(x.mat=='tecido'&&x.cor!='#25bfa6'&&x.cor!='#3fd8bf')});
+  var rA=Pintor.renderizar(sA,{qualidade:q}),rN=Pintor.renderizar(sN,{qualidade:q});
+  function crop(s,r,reg,k,x,y){c.drawImage(r,(reg[0]+s.ox)*r.escala,(reg[1]+s.oy)*r.escala,reg[2]*r.escala,reg[3]*r.escala,x,y,reg[2]*k,reg[3]*k);}
+  if(v=='normal'){[1,1.4,2].forEach(function(k,i){var x=10+[0,150,380][i];c.drawImage(rA,x,20,rA.width/rA.escala*k,rA.height/rA.escala*k);c.drawImage(rN,x+530,20,rN.width/rN.escala*k,rN.height/rN.escala*k);});}
+  else{var R={cabeca:[[-24,-82,48,44],10.4],pescoco:[[-16,-56,32,20],15.5],nua:[[-24,-80,48,42],10.4],completa:[[-48,-80,100,104],5]}[v];crop(sA,rA,R[0],R[1],10,10);crop(sN,rN,R[0],R[1],530,10);}
+  document.getElementById('info').textContent='Renderizado em '+(performance.now()-t0).toFixed(0)+' ms ('+q+')';
+}
+document.querySelectorAll('input').forEach(function(r){r.addEventListener('change',desenhar)});desenhar();
+</script></body></html>
