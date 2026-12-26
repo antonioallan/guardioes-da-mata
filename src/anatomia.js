@@ -405,6 +405,71 @@ var Anatomia = (function () {
     return { par: P, vista: dorso ? 'dorso' : 'palma', ang: ang, k: kk, lado: lado, palma: { contorno: palma, forma: palma.compilar(), massas: mp }, dedos: dedos, polegar: polegar, marcos: M, T: T };
   }
 
+  // ---------------------------------------------------------------- Pelve e Perna (fase 4.2F)
+  // Planejamento ANATÔMICO COMPARTILHADO das duas pernas. Pelve: a partir dos centros das articulações do quadril e da largura das coxas calcula os marcos comuns (trocânteres, linha média,
+  // virilha) e uma forma por lado (quadril→início da coxa→arco da virilha) que se funde à perna do mesmo lado. Perna: Varredura de 3 juntas (quadril→joelho→tornozelo) com seções assimétricas
+  // (lado externo x interno), abaulados (trocânter, vasto lateral/medial, adutores, côndilos, gastrocnêmio medial/lateral, tíbia, maléolos), massas ancoradas a marcos e zona de pinceladas.
+  // As formas descrevem a CALÇA (tecido): anatomia + folga; a pele não é exposta. Cada parâmetro tem efeito geométrico real e limites seguros.
+  var PAR_PERNA = { larguraPelve: 38, volumeQuadril: 1, volumeCoxa: 1, proporcaoCoxa: 0.5, volumeJoelho: 1, volumePanturrilha: 1, proporcaoPerna: 0.5, larguraTornozelo: 1, folga: 1 };
+  var LIM_PERNA = { larguraPelve: [28, 46], volumeQuadril: [0.5, 1.5], volumeCoxa: [0.6, 1.5], proporcaoCoxa: [0.4, 0.6], volumeJoelho: [0.5, 1.6], volumePanturrilha: [0.5, 1.6], proporcaoPerna: [0.35, 0.65], larguraTornozelo: [0.8, 1.3], folga: [0.6, 1.6] };
+  function parPerna(par) { var P = {}, k; for (k in PAR_PERNA) P[k] = cl((par && par[k] !== undefined) ? par[k] : PAR_PERNA[k], LIM_PERNA[k][0], LIM_PERNA[k][1]); return P; }
+  // o = { quadris:[[x,y],[x,y]] (centros do quadril, esquerda da tela primeiro), R:[rE,rD] (meia-largura da coxa no quadril), par }
+  function Pelve(o) {
+    var P = parPerna(o.par), qE = o.quadris[0], qD = o.quadris[1], rE = o.R[0], rD = o.R[1], vq = P.volumeQuadril, fl = (P.folga - 1) * 0.5;
+    var iE = qE[0] + (0.9 * rE + fl), iD = qD[0] - (0.9 * rD + fl), xm = (iE + iD) / 2, yq = (qE[1] + qD[1]) / 2, yc = yq + 8.6; // virilha: arco logo abaixo do cinto
+    var ex = (P.larguraPelve - 38) * 0.35; // a largura da pelve afasta (ou aproxima) os trocânteres
+    function meio(sg) { // metade da pelve: sg=-1 esquerda da tela, +1 direita
+      var q = sg < 0 ? qE : qD, r = sg < 0 ? rE : rD, ix = sg < 0 ? iE : iD, ox = function (d) { return q[0] + sg * d; };
+      var gx = xm - ix, yj = yq + 10.8, ry = yj - yc, arco = [], th; // arco da virilha: quarto de elipse da borda medial da coxa até o ápice (tangente horizontal no topo)
+      [30, 55, 75].forEach(function (d) { th = d * Math.PI / 180; arco.push([xm - gx * Math.cos(th), yc + ry * (1 - Math.sin(th))]); });
+      var topo = [[(xm + ox(0.98 * r + ex)) / 2, yq + 0.4, 'topo'], [ox(0.98 * r + ex), yq + 1.2, 'cristaLateral']];
+      var pts = sg < 0
+        ? [[xm + 1.4, yq + 0.8, 'linhaMedia'], topo[0], topo[1], [ox(0.98 * r + (0.9 * vq + ex)), yq + 3.4, 'trocanter'], [ox(0.96 * r + ex), yq + 9.2, 'coxaLateral'], [ix, yj, 'coxaMedial']].concat(arco.map(function (q, i) { return [q[0], q[1], 'arco' + i]; })).concat([[xm + 0.4, yc, 'apice']])
+        : [[xm - 1.4, yq + 0.8, 'linhaMedia'], [xm - 0.4, yc, 'apice']].concat(arco.slice().reverse().map(function (q, i) { return [q[0], q[1], 'arco' + i]; })).concat([[ix, yj, 'coxaMedial'], [ox(0.96 * r + ex), yq + 9.2, 'coxaLateral'], [ox(0.98 * r + (0.9 * vq + ex)), yq + 3.4, 'trocanter'], topo[1], topo[0]]);
+      var vs = pts.map(function (p) { return { p: [p[0], p[1]], tag: p[2] + (sg < 0 ? 'E' : 'D') }; });
+      return new Contorno(vs, { tens: 0.55 });
+    }
+    var cE = meio(-1), cD = meio(1);
+    function massasLado(sg) { var q = sg < 0 ? qE : qD, r = sg < 0 ? rE : rD, xt = q[0] + sg * (0.98 * r + 0.6 * vq + ex), ap = [xm, yc + 0.6], lat = [q[0] + sg * (0.8 * r), yq + 11];
+      return [{ tipo: 'cupula', c: [xt, yq + 3.4], r: [3.2, 4.4], rot: 0, h: 0.8 * vq, exp: 2.4 }, // trocânter (volume do quadril)
+        { tipo: 'crista', a: [ap[0] + sg * 0.6, ap[1]], b: [lat[0], lat[1]], r0: 1.3, r1: 1.5, h0: 0.45, h1: 0.4, exp: 2 }, // prega da virilha em leque até a coxa
+        { tipo: 'crista', a: [ap[0] + sg * 0.4, ap[1] - 1.2], b: [q[0] + sg * 0.1 * r, yq + 4.5], r0: 1.3, r1: 1.7, h0: 0.35, h1: 0.3, exp: 2 }]; } // prega do cós (volume do abdômen sobre o quadril)
+    return { par: P, marcos: { centroCoxaE: qE.slice(), centroCoxaD: qD.slice(), trocanterE: cE.marco('trocanterE'), trocanterD: cD.marco('trocanterD'), virilha: [xm, yc], linhaMedia: [xm, yq], yVirilha: yc }, formaE: cE.compilar(), formaD: cD.compilar(), contornoE: cE, contornoD: cD, massasE: massasLado(-1), massasD: massasLado(1) };
+  }
+  // o = { J:[quadril, joelho, tornozelo], R (meia-largura da coxa no quadril), par, out:'e'|'d' (lado EXTERNO do eixo orientado de cima para baixo; 'e' = +x da tela) }
+  function Perna(o) {
+    var P = parPerna(o.par), out = o.out === 'e' ? 1 : -1, inn = -out, R = o.R, rs = R / 8.6, vq = P.volumeQuadril, vc = P.volumeCoxa, vj = P.volumeJoelho, vp = P.volumePanturrilha, wt = P.larguraTornozelo, f = (P.folga - 1) * 0.5;
+    var J0 = o.J[0], J2 = o.J[2], q = P.proporcaoCoxa - 0.5, J1 = [o.J[1][0] + q * (J2[0] - J0[0]), o.J[1][1] + q * (J2[1] - J0[1])], ub = 1.1 + 0.4 * P.proporcaoPerna; // ub: posição do ventre da panturrilha (u)
+    function S(u, ext, int) { return { u: u, e: (out > 0 ? ext : int) * R + f, d: (out > 0 ? int : ext) * R + f }; }
+    var secoes = [S(0, 0.98, 0.98), S(0.55, 0.95, 0.91), S(1.0, 0.84, 0.84), S(1.3, 0.8, 0.8), S(1.7, 0.62, 0.62), S(2.0, 0.55 * wt, 0.57 * wt)];
+    function lado(sg, nome, u, amp, larg) { return { nome: nome, u: u, lado: sg > 0 ? 'e' : 'd', amp: amp, larg: larg }; }
+    var ab = [lado(out, 'trocanter', 0.1, 0.9 * rs * vq, 0.3), lado(out, 'vastoLateral', 0.5, 0.7 * rs * vc, 0.6), lado(inn, 'adutores', 0.35, 0.55 * rs * vc, 0.4), lado(inn, 'vastoMedial', 0.82, 0.65 * rs * vc, 0.32),
+      lado(out, 'condiloLateral', 1.0, 0.25 * rs * vj, 0.13), lado(inn, 'condiloMedial', 1.0, 0.62 * rs * vj, 0.15), lado(out, 'gastrocnemioLateral', ub - 0.05, 0.65 * rs * vp, 0.4), lado(inn, 'gastrocnemioMedial', ub + 0.05, 1.25 * rs * vp, 0.42),
+      lado(inn, 'tibia', ub + 0.25, 0.2 * rs, 0.28), lado(inn, 'maleoloMedial', 1.9, 0.45 * rs * wt, 0.09), lado(out, 'maleoloLateral', 1.94, 0.3 * rs * wt, 0.09)];
+    var jt = [{ nome: 'joelho', u: 1.0, fator: 0.96, larg: 0.22 }, { nome: 'tornozelo', u: 2.0, fator: 0.93, larg: 0.2 }], eixo = [J0, J1, J2];
+    var V = new Varredura({ eixo: eixo, secoes: secoes, abaulados: ab, juntas: jt, cap: { ini: 0.25, fim: 0.35 } });
+    var M = { centroQuadril: V.eixo(0).p, trocanter: V.ponto(0.1, out), centroVastoLateral: V.ponto(0.5, out * 0.4), centroAdutores: V.ponto(0.35, inn * 0.4), centroVastoMedial: V.ponto(0.82, inn * 0.4), supraPatelar: V.ponto(0.88, 0), patela: V.ponto(1.02, 0), condiloLateral: V.ponto(1.0, out), condiloMedial: V.ponto(1.0, inn), infraPatelar: V.ponto(1.14, 0),
+      centroJoelho: V.eixo(1.0).p, gastrocnemioLateral: V.ponto(ub - 0.05, out * 0.4), gastrocnemioMedial: V.ponto(ub + 0.05, inn * 0.4), tibia: V.ponto(ub + 0.25, inn * 0.3), maleoloMedial: V.ponto(1.9, inn), maleoloLateral: V.ponto(1.94, out), centroTornozelo: V.eixo(2.0).p };
+    function trans(u, v0, v1, r, h) { return { tipo: 'crista', a: V.ponto(u, v0), b: V.ponto(u, v1), r0: r, r1: r, h0: h, h1: h, exp: 2 }; }
+    var ms = V.massas([
+      { tipo: 'cupula', u: 0.12, v: out * 0.7, ru: 0.2, rv: 0.5, h: 0.6 * vq, exp: 2.4 }, // trocânter
+      { tipo: 'cupula', u: 0.5, v: out * 0.42, ru: 0.5, rv: 0.78, h: 1.0 * vc, exp: 2.2 }, // vasto lateral: massa lateral, a mais volumosa da coxa
+      { tipo: 'cupula', u: 0.42, v: inn * 0.3, ru: 0.4, rv: 0.6, h: 0.65 * vc, exp: 2.4 }, // adutores
+      { tipo: 'cupula', u: 0.7, v: 0, ru: 0.35, rv: 0.45, h: 0.75 * vc, exp: 2.4 }, // reto femoral (central)
+      { tipo: 'cupula', u: 0.85, v: inn * 0.4, ru: 0.3, rv: 0.65, h: 0.95 * vc, exp: 2.2 }, // vasto medial (gota acima do joelho)
+      { tipo: 'cupula', u: 1.0, v: 0, ru: 0.15, rv: 0.42, h: 1.15 * vj, exp: 2.4 }, // patela
+      { tipo: 'cupula', u: 1.0, v: out * 0.78, ru: 0.15, rv: 0.3, h: 0.35 * vj, exp: 2.4 }, // côndilo lateral
+      { tipo: 'cupula', u: 1.0, v: inn * 0.78, ru: 0.17, rv: 0.3, h: 0.45 * vj, exp: 2.4 }, // côndilo medial
+      { tipo: 'cupula', u: ub + 0.05, v: inn * 0.42, ru: 0.36, rv: 0.7, h: 1.4 * vp, exp: 2.2 }, // gastrocnêmio medial (maior e mais baixo)
+      { tipo: 'cupula', u: ub - 0.05, v: out * 0.42, ru: 0.34, rv: 0.66, h: 0.8 * vp, exp: 2.3 }, // gastrocnêmio lateral
+      { tipo: 'cupula', u: ub + 0.3, v: out * 0.4, ru: 0.3, rv: 0.6, h: 0.5 * vp, exp: 2.4 }, // sóleo (volume lateral inferior)
+      { tipo: 'crista', u0: ub - 0.1, u1: 1.85, v: inn * 0.2, r0: 2.0 * rs, r1: 1.3 * rs, h0: 0.45, h1: 0.15, exp: 2.2 }, // borda da tíbia (tibial anterior ao lado)
+    ]).concat([trans(0.93, -0.8, 0.8, 1.3 * rs, 0.3 * vj), trans(1.1, -0.75, 0.75, 1.2 * rs, 0.25 * vj)]); // pregas do tecido no joelho (massas de mundo)
+    var pts = []; for (var uu = 0; uu <= 2.001; uu += 0.05) pts.push([uu, V.eixo(uu)]);
+    function zona(x, yv) { var best = 1e9, bu = 0, bs = 0, i; for (i = 0; i < pts.length; i++) { var a = pts[i][1], dx = x - a.p[0], dy = yv - a.p[1], d = dx * dx + dy * dy; if (d < best) { best = d; bu = pts[i][0]; bs = dx * a.t[1] - dy * a.t[0]; } } var banda = bu < 0.45 ? 0 : bu < 0.9 ? 1 : bu < 1.15 ? 2 : bu < 1.6 ? 3 : 4; return banda * 10 + (bs * out >= 0 ? 1 : 2); }
+    return { par: P, J: eixo, R: R, out: out, V: V, marcos: M, massas: ms, forma: V.forma(0, 2), formaCoxa: V.forma(0, 1.14, { capFim: 0 }), formaPerna: V.forma(0.86, 2, { capIni: 0 }), zona: zona, ub: ub };
+  }
+
   // ---------------------------------------------------------------- peça
   // o: dicionário de peça do Pintor + { comps:[forma|{f,vol,blur}], k } ; se houver várias comps, une com F.fundir (sub-regiões em pt.sub, na ordem das comps)
   function parte(o) {
@@ -414,6 +479,6 @@ var Anatomia = (function () {
     if (pt.forma.caixa && !pt.caixa) pt.caixa = pt.forma.caixa;
     return pt;
   }
-  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, Tronco: Tronco, Braco: Braco, Mao: Mao, parte: parte };
+  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, Tronco: Tronco, Braco: Braco, Mao: Mao, Pelve: Pelve, Perna: Perna, parte: parte };
 })();
 if (typeof module !== 'undefined') module.exports = Anatomia;
