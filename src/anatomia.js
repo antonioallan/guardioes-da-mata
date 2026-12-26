@@ -353,6 +353,58 @@ var Anatomia = (function () {
       formaPunho: Mc.forma(cfg.mangaFim - 0.16, cfg.mangaFim + 0.04, { capIni: 0.12, capFim: 0.12 }), zona: zona, punho: { p: M.centroPunho, larg: V.largura(2) } };
   }
 
+
+  // ---------------------------------------------------------------- Mao (fase 4.2D)
+  // Mão anatômica estilizada, no MESMO referencial da P.Mao original (u: direção dos dedos; v: lado do polegar; x,y,ang,k,lado do chamador), de modo que pose, escala e ligação ao punho se preservam.
+  // Palma = um Contorno com marcos (punho, tenar, hipotênar, metacarpos, comissura do polegar, linha dos nós); dedos = Varredura de 3 falanges (raiz→MCF→IFP→IFD→ponta) com nós
+  // das articulações como abaulados e ponta afinada; polegar = Varredura (metacarpo→MCF→IF→ponta) que nasce da eminência tenar. Retorna formas, massas e marcos; a montagem em peças fica no protótipo.
+  var PAR_MAO = { larguraPalma: 1, comprimentoPalma: 1, volumeTenar: 1, volumeHipotenar: 1, comprimentoDedos: 1, espessuraDedos: 1, volumeArticulacoes: 1, comprimentoPolegar: 1, aberturaDedos: 1, curvaturaPreensao: 0.8, orientacao: 0 };
+  var LIM_MAO = { larguraPalma: [0.75, 1.3], comprimentoPalma: [0.7, 1.3], volumeTenar: [0.4, 1.6], volumeHipotenar: [0.4, 1.6], comprimentoDedos: [0.6, 1.4], espessuraDedos: [0.7, 1.4], volumeArticulacoes: [0, 1.8], comprimentoPolegar: [0.7, 1.35], aberturaDedos: [0, 2.5], curvaturaPreensao: [0, 1.8], orientacao: [-1, 1] };
+  function Mao(o) {
+    var P = {}, k; for (k in PAR_MAO) P[k] = cl((o.par && o.par[k] !== undefined) ? o.par[k] : PAR_MAO[k], LIM_MAO[k][0], LIM_MAO[k][1]);
+    if (o.curl !== undefined) P.curvaturaPreensao = cl(o.curl, LIM_MAO.curvaturaPreensao[0], LIM_MAO.curvaturaPreensao[1]);
+    var kk = o.k || 1, lado = o.lado || 1, A0 = o.ang || 0, dorso = (o.vista || 'dorso') === 'dorso';
+    // a orientação gira a mão em torno do punho (o punho não sai do lugar)
+    var Wx = o.x + Math.cos(A0) * -6.8 * kk, Wy = o.y + Math.sin(A0) * -6.8 * kk, ang = A0 + P.orientacao, c = Math.cos(ang), s = Math.sin(ang), x = Wx + c * 6.8 * kk, y = Wy + s * 6.8 * kk, px = -s * lado, py = c * lado;
+    function T(u, v) { return [x + c * u * kk + px * v * kk, y + s * u * kk + py * v * kk]; }
+    var cp = P.comprimentoPalma, lp = P.larguraPalma;
+    function pu(u) { return -6.8 + (u + 6.8) * cp; } function pv(v, f) { return v * (1 + (lp - 1) * f); }
+    var vt = P.volumeTenar, vh = P.volumeHipotenar;
+    // ---- palma: contorno único com marcos ----
+    var pal = [['punhoRadial', -6.5, 3.6, 0], ['tenar', -3.7, 4.5 + 0.5 * (vt - 1), 0.5], ['primeiroMetacarpo', -0.8, 4.9, 0.85], ['comissuraPolegar', 1.6, 4.5, 1], ['mcp2', 3.1, 4.5, 1], ['mcp3', 3.7, 2.1, 1], ['mcp4', 3.7, -0.3, 1], ['mcp5', 3.0, -2.6, 1], ['quintoMetacarpo', 0.6, -4.5, 1], ['hipotenar', -3.0, -4.2 - 0.45 * (vh - 1), 0.6], ['punhoUlnar', -6.4, -3.6, 0], ['punhoCentro', -7.1, 0, 0]];
+    var palma = new Contorno(pal.map(function (q) { return { p: T(pu(q[1]), pv(q[2], q[3])), tag: q[0] }; }), { tens: 0.5 });
+    // ---- dedos ----
+    var vs = [3.55, 1.2, -1.2, -3.5], us = [3.5, 4.1, 3.9, 3.1], L = [8.2, 9.2, 8.4, 6.6].map(function (v, i) { return v * P.comprimentoDedos * (i === 0 ? 0.97 : i === 2 ? 0.995 : 1); }), rad = [1.32, 1.36, 1.28, 1.12].map(function (v) { return v * P.espessuraDedos; }), flex = [1.0, 1.08, 1.15, 1.22], nomes = ['indicador', 'medio', 'anelar', 'minimo'];
+    var curl = P.curvaturaPreensao, fan = [0.05, 0.0, -0.05, -0.12].map(function (v) { return v * P.aberturaDedos * 1.6; }), seg = [0.48, 0.3, 0.22], vA = P.volumeArticulacoes, dedos = [], mc = {}, n, j;
+    for (n = 0; n < 4; n++) {
+      var base = T(pu(us[n]) - 0.7, pv(vs[n], 1)), a = ang + fan[n] * lado, pts = [base.slice()], cx0 = base[0], cy0 = base[1];
+      cx0 += Math.cos(a) * 0.9 * kk; cy0 += Math.sin(a) * 0.9 * kk; pts.push([cx0, cy0]); // raiz -> metacarpofalângica
+      for (j = 0; j < 3; j++) { a += (curl * flex[n] * [0.55, 0.85, 0.7][j]) * lado; var len = L[n] * seg[j] * kk; cx0 += Math.cos(a) * len; cy0 += Math.sin(a) * len; pts.push([cx0, cy0]); }
+      var r0 = rad[n] * kk, V = new Varredura({ eixo: pts, secoes: [{ u: 0, e: 0.95 * r0, d: 0.95 * r0 }, { u: 1, e: r0, d: r0 }, { u: 2, e: 0.88 * r0, d: 0.9 * r0 }, { u: 3, e: 0.8 * r0, d: 0.82 * r0 }, { u: 4, e: 0.6 * r0, d: 0.6 * r0 }],
+        abaulados: [{ nome: 'ifp', u: 2, lado: 'ambos', amp: 0.2 * r0 * vA, larg: 0.3 }, { nome: 'ifd', u: 3, lado: 'ambos', amp: 0.13 * r0 * vA, larg: 0.26 }], cap: { ini: 0.3, fim: 0.45 } });
+      var ms = V.massas([{ tipo: 'crista', u0: 1.1, u1: 3.6, v: 0, r0: r0 * 0.7, r1: r0 * 0.5, h0: 0.55 * r0 * 0.5, h1: 0.25 * r0 * 0.5, exp: 2 }, { tipo: 'cupula', u: 2, v: 0, ru: 0.25, rv: 0.6, h: 0.35 * vA, exp: 2.4 }]);
+      var Vn = new Varredura({ eixo: pts, secoes: [{ u: 0, e: 0.5 * r0, d: 0.5 * r0 }, { u: 3, e: 0.5 * r0, d: 0.5 * r0 }, { u: 4, e: 0.4 * r0, d: 0.4 * r0 }], cap: { ini: 0.2, fim: 0.3 } });
+      var d = { nome: nomes[n], V: V, unha: Vn.forma(3.3, 3.92, { capIni: 0.3, capFim: 0.5 }), forma: V.forma(0, 4), massas: ms, pontos: pts, marcos: { raiz: pts[0], mcf: pts[1], ifp: pts[2], ifd: pts[3], ponta: pts[4] }, raio: r0, falanges: 3 };
+      dedos.push(d);
+    }
+    // ---- polegar: nasce do tenar; metacarpo -> MCF -> IF -> ponta (2 falanges) ----
+    var cmc = T(pu(-3.8), pv(4.2, 0.55)), ta = ang + lado * (0.75 - curl * 0.25), tp = [cmc.slice()], tx = cmc[0], ty = cmc[1], tl = [4.4 * P.comprimentoPolegar, 4.0 * P.comprimentoPolegar, 3.4 * P.comprimentoPolegar];
+    for (j = 0; j < 3; j++) { ta -= lado * [0.1, 0.2, 0.55][j] * (0.4 + curl * 0.9); tx += Math.cos(ta) * tl[j] * kk; ty += Math.sin(ta) * tl[j] * kk; tp.push([tx, ty]); }
+    var tr = 2.0 * kk * (0.85 + 0.15 * vt), TV = new Varredura({ eixo: tp, secoes: [{ u: 0, e: tr * 1.15, d: tr * 1.15 }, { u: 1, e: tr * 0.85, d: tr * 0.85 }, { u: 2, e: tr * 0.7, d: tr * 0.72 }, { u: 3, e: tr * 0.52, d: tr * 0.52 }], abaulados: [{ nome: 'mcf', u: 1, lado: 'ambos', amp: 0.16 * tr * vA, larg: 0.3 }, { nome: 'if', u: 2, lado: 'ambos', amp: 0.12 * tr * vA, larg: 0.26 }], cap: { ini: 0.3, fim: 0.45 } });
+    var TN = new Varredura({ eixo: tp, secoes: [{ u: 0, e: 0.5 * tr, d: 0.5 * tr }, { u: 3, e: 0.45 * tr, d: 0.45 * tr }], cap: { ini: 0.2, fim: 0.3 } });
+    var polegar = { V: TV, unha: TN.forma(2.35, 2.95, { capIni: 0.3, capFim: 0.5 }), forma: TV.forma(0, 3), pontos: tp, massas: TV.massas([{ tipo: 'cupula', u: 0.3, v: 0, ru: 0.7, rv: 0.9, h: 0.7 * vt, exp: 2.2 }]), marcos: { base: tp[0], cmc: TV.eixo(0.3).p, mcf: tp[1], if: tp[2], ponta: tp[3] }, falanges: 2 };
+    // ---- massas da palma (mundo): tenar, hipotênar, arco dos metacarpos, nós, plano dorsal/palmar ----
+    var rot = ang, mp = [
+      { tipo: 'cupula', c: T(pu(-3.2), pv(3.3, 0.5)), r: [4.2 * kk * cp, 2.9 * kk], rot: rot, h: (dorso ? 0.55 : 1.4) * vt, exp: 2.2 }, // eminência tenar
+      { tipo: 'cupula', c: T(pu(-2.6), pv(-3.4, 0.5)), r: [4.0 * kk * cp, 2.3 * kk], rot: rot, h: (dorso ? 0.5 : 1.0) * vh, exp: 2.2 }, // eminência hipotênar
+      { tipo: 'cupula', c: T(pu(-0.3), 0), r: [6.2 * kk * cp, 4.0 * kk * lp], rot: rot, h: dorso ? 0.9 : -0.35, exp: 2.2 }, // dorso convexo / palma côncava
+      { tipo: 'crista', a: T(pu(3.2), pv(3.6, 1)), b: T(pu(2.8), pv(-3.4, 1)), r0: 1.7 * kk, r1: 1.6 * kk, h0: 0.7 * vA, h1: 0.6 * vA, exp: 2 } // arco dos metacarpos (linha dos nós)
+    ];
+    var ceu = [], i2; for (i2 = 0; i2 < 4; i2++) mp.push({ tipo: 'cupula', c: T(pu(us[i2] - 0.1), pv(vs[i2], 1)), r: [1.5 * kk, 1.35 * kk], rot: rot, h: (dorso ? 0.45 : 0.15) * vA, exp: 2.4 }); // nós (cabeças dos metacarpos)
+    var M = { punhoCentro: T(-6.8, 0), basePalma: T(pu(-5.5), 0), centroPalma: T(pu(-0.8), 0), tenar: T(pu(-3.4), pv(3.6, 0.5)), hipotenar: T(pu(-2.8), pv(-3.4, 0.5)), linhaMetacarpos: [0, 1, 2, 3].map(function (q) { return T(pu(us[q]), pv(vs[q], 1)); }), baseDedos: dedos.map(function (d) { return d.marcos.raiz; }), segundoMetacarpo: T(pu(0.5), pv(3.9, 0.9)), quintoMetacarpo: T(pu(0.5), pv(-3.8, 0.9)), centroPolegar: polegar.marcos.mcf };
+    return { par: P, vista: dorso ? 'dorso' : 'palma', ang: ang, k: kk, lado: lado, palma: { contorno: palma, forma: palma.compilar(), massas: mp }, dedos: dedos, polegar: polegar, marcos: M, T: T };
+  }
+
   // ---------------------------------------------------------------- peça
   // o: dicionário de peça do Pintor + { comps:[forma|{f,vol,blur}], k } ; se houver várias comps, une com F.fundir (sub-regiões em pt.sub, na ordem das comps)
   function parte(o) {
@@ -362,6 +414,6 @@ var Anatomia = (function () {
     if (pt.forma.caixa && !pt.caixa) pt.caixa = pt.forma.caixa;
     return pt;
   }
-  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, Tronco: Tronco, Braco: Braco, parte: parte };
+  return { Contorno: Contorno, Varredura: Varredura, Cabeca: Cabeca, Tronco: Tronco, Braco: Braco, Mao: Mao, parte: parte };
 })();
 if (typeof module !== 'undefined') module.exports = Anatomia;
