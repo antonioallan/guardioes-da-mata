@@ -1,0 +1,22 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mago: calibração do chapéu (fase 4.6A)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}canvas{max-width:99vw}small{display:block;margin:4px 12px}label{margin:0 8px;white-space:nowrap}#sl label{display:inline-block;width:250px;text-align:left}input[type=range]{width:110px;vertical-align:middle}</style></head><body>
+<h3>Chapéu original (esq.) × calibrado/ajustável (dir.)</h3><small id="info">Gerando...</small>
+<div><label><input type="radio" name="v" value="cabeca" checked> Cabeça e chapéu</label><label><input type="radio" name="v" value="completo"> Completo</label><label><input type="radio" name="v" value="normal"> Tamanho normal (1x/1,4x/2x)</label>
+<label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label><label><input type="radio" name="c" value="calibrado" checked> Dir.: calibrado</label><label><input type="radio" name="c" value="nenhum"> Dir.: sem chapéu</label></div>
+<div id="sl"></div>
+<canvas id="c" width="1060" height="600"></canvas>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="acessorios_f46a.js"></script><script src="mago_teste_f46a.js"></script>
+<script>
+var P=Object.assign({},Acessorios.CALIBRADO),LIM={assento:[0,0.4,0.01],abaLarg:[1.2,2.6,0.01],abaPersp:[0.1,0.3,0.01],abaCaida:[0,0.2,0.01],copaBase:[0.9,2,0.01],copaAlt:[0.6,1.8,0.01],inclinacao:[-1,1,0.01],curvatura:[0,1,0.01],faixa:[0.05,0.25,0.01]},sl=document.getElementById('sl');
+Object.keys(LIM).forEach(function(k){var l=document.createElement('label');l.innerHTML=k+' <input type="range" min="'+LIM[k][0]+'" max="'+LIM[k][1]+'" step="'+LIM[k][2]+'" value="'+P[k]+'"> <span>'+P[k]+'</span>';l.querySelector('input').addEventListener('input',function(e){P[k]=+e.target.value;l.querySelector('span').textContent=P[k];desenhar();});sl.appendChild(l);});
+function desenhar(){
+  var v=document.querySelector('input[name=v]:checked').value,q=document.querySelector('input[name=q]:checked').value,cc=document.querySelector('input[name=c]:checked').value,c=document.getElementById('c').getContext('2d'),t0=performance.now();
+  c.fillStyle='#6fb55a';c.fillRect(0,0,1060,600);
+  var sA=magoTeste46A(0,{chapeu:'original'}),sN=magoTeste46A(0,{chapeu:cc,chapeuParametros:P}),rA=Pintor.renderizar(sA,{qualidade:q}),rN=Pintor.renderizar(sN,{qualidade:q});
+  function crop(s,r,reg,k,x,y){c.drawImage(r,(reg[0]+s.ox)*r.escala,(reg[1]+s.oy)*r.escala,reg[2]*r.escala,reg[3]*r.escala,x,y,reg[2]*k,reg[3]*k);}
+  if(v=='normal'){[1,1.4,2].forEach(function(k,i){var x=10+[0,160,400][i];c.drawImage(rA,x,20,rA.width/rA.escala*k,rA.height/rA.escala*k);c.drawImage(rN,x+530,20,rN.width/rN.escala*k,rN.height/rN.escala*k);});}
+  else{var R={cabeca:[[-50,-155,100,100],5.2],completo:[[-50,-155,100,170],3.4]}[v];crop(sA,rA,R[0],R[1],10,10);crop(sN,rN,R[0],R[1],540,10);}
+  document.getElementById('info').textContent='Renderizado em '+(performance.now()-t0).toFixed(0)+' ms ('+q+')';
+}
+document.querySelectorAll('input[type=radio]').forEach(function(r){r.addEventListener('change',desenhar)});desenhar();
+</script></body></html>

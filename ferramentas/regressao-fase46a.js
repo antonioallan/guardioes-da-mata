@@ -1,0 +1,42 @@
+// Ferramenta de desenvolvimento (fase 4.6A): regressão do sistema de referências de acessórios + chapéu do mago calibrado.
+const { chromium } = require(process.env.PW || 'playwright-core'); const fs = require('fs'), cp = require('child_process'); const cwd = __dirname + '/..';
+const BASE = ['src/pintor.js', 'src/pintor_partes.js', 'src/anatomia.js', 'prototipo/lenhador.js', 'prototipo/lenhador_cabeca.js', 'prototipo/lenhador_tronco.js', 'prototipo/lenhador_bracos.js', 'prototipo/lenhador_maos.js', 'prototipo/lenhador_maos_f42e.js', 'prototipo/lenhador_composicao_f42e1.js', 'prototipo/lenhador_composicao_f42e2.js', 'prototipo/lenhador_composicao_f42e3.js', 'prototipo/lenhador_pernas.js', 'prototipo/lenhador_pernas_f42f1.js', 'prototipo/lenhador_integrado_f43.js', 'prototipo/lenhador_botas_f44.js', 'prototipo/lenhador_botas_f44f1.js', 'prototipo/iara.js', 'prototipo/iara_cabeca_f45b.js', 'prototipo/iara_cabelo_gate_f45c.js'];
+(async () => {
+  const intactos = BASE.concat(['prototipo/iara_f32.js']); const arquivos = {}; intactos.forEach(f => { try { cp.execSync('git diff --quiet HEAD -- ' + f, { cwd }); arquivos[f] = 0; } catch (e) { arquivos[f] = 1; } });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] }); const p = await (await b.newContext()).newPage(); const erros = []; p.on('pageerror', e => erros.push(e.message)); await p.goto('about:blank');
+  for (const f of BASE) await p.addScriptTag({ content: fs.readFileSync(cwd + '/' + f, 'utf8') });
+  const hash = () => p.evaluate(() => { const h = cv => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let a = 5381; for (let i = 0; i < d.length; i++) a = ((a * 33) ^ d[i]) >>> 0; return a; }; const q = { qualidade: 'padrao' }; return { lenhador: h(Pintor.renderizar(lenhadorBotas44F1(0, { corpo: CORPOS_PERNAS42F.padrao }), q)), lenhadorCabeca: h(Pintor.renderizar(lenhadorCabeca(0, {}), q)), iara: h(Pintor.renderizar(iaraCabeloGate45C(0, { gate: 'original' }), q)) }; });
+  const antes = await hash();
+  for (const f of ['prototipo/acessorios_f46a.js', 'prototipo/mago_teste_f46a.js']) await p.addScriptTag({ content: fs.readFileSync(cwd + '/' + f, 'utf8') });
+  const res = await p.evaluate(() => {
+    const out = {}, q = { qualidade: 'alta' }, qs = [{ qualidade: 'desempenho' }, { qualidade: 'padrao' }, q], dados = cv => cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    const S = (v, o) => magoTeste46A(0, Object.assign({ chapeu: v }, o || {})), ehChapeu = x => String(x.papel).startsWith('chapeu-'), g = x => JSON.stringify([x.mat, x.cor, x.vol, x.forma.caixa, x.forma.guia]);
+    const sO = S('original'), sC = S('calibrado'), sN = S('nenhum');
+    out.pecas_chapeu = [sO.chapeu.partes.length, sC.chapeu.partes.length]; out.mesma_contagem = sO.partes.length === sC.partes.length ? 0 : 1;
+    out.anatomia_igual_sem_chapeu = sN.partes.every((x, i) => g(x) === g(sC.partes[i])) && sC.partes.slice(sN.partes.length).every(ehChapeu) && sO.partes.slice(sN.partes.length).every(ehChapeu) && sN.partes.every((x, i) => g(x) === g(sO.partes[i])) ? 0 : 1;
+    // regiões fora do chapéu (corpo, barba, cajado) idênticas entre original, calibrado e sem chapéu (o chapéu é a última camada e não altera o RNG das anteriores)
+    const rg = (cv, s, r) => dados(cv).length && cv.getContext('2d').getImageData(Math.round((r[0] + s.ox) * cv.escala), Math.round((r[1] + s.oy) * cv.escala), Math.round(r[2] * cv.escala), Math.round(r[3] * cv.escala)).data, dif = (A, B) => { let n = 0, soma = 0, nv = 0; for (let i = 0; i < A.length; i += 4) { if (A[i + 3] !== B[i + 3]) n++; if (A[i + 3] > 200 && B[i + 3] > 200) { nv++; soma += (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2])) / 3; } } return { alfa_px: n, cor_media: +(soma / Math.max(1, nv)).toFixed(2) }; };
+    const cvs = { O: Pintor.renderizar(S('original'), q), C: Pintor.renderizar(S('calibrado'), q), N: Pintor.renderizar(S('nenhum'), q) };
+    const corpo = [-50, -60, 100, 70]; out.corpo_original_vs_calibrado_px = dif(rg(cvs.O, sO, corpo), rg(cvs.C, sC, corpo)); out.corpo_calibrado_vs_semchapeu_px = dif(rg(cvs.C, sC, corpo), rg(cvs.N, sN, corpo));
+    const barba = [-16, -90, 32, 40]; out.abaixo_da_aba_calibrado_vs_semchapeu_px = dif(rg(cvs.C, sC, [-16, -72, 32, 30]), rg(cvs.N, sN, [-16, -72, 32, 30]));
+    // independência das partes (cada parâmetro só mexe na sua parte)
+    const par = o => S('calibrado', { chapeuParametros: o }).chapeu.partes.reduce((m, x) => (m[x.papel] = JSON.stringify(x.geom), m), {}), B0 = par({});
+    const ind = (o, mudam) => { const P = par(o); return Object.keys(B0).every(k => (P[k] !== B0[k]) === (mudam.indexOf(k) >= 0)) ? 0 : 1; };
+    out.indep_abaLarg = ind({ abaLarg: 2.0 }, ['chapeu-aba']); out.indep_abaCaida = ind({ abaCaida: 0.12 }, ['chapeu-aba']); out.indep_copaAlt = ind({ copaAlt: 1.4 }, ['chapeu-copa']); out.indep_inclinacao = ind({ inclinacao: 0.2 }, ['chapeu-copa']); out.indep_copaBase = ind({ copaBase: 1.4 }, ['chapeu-copa', 'chapeu-faixa']); out.indep_faixa = ind({ faixa: 0.18 }, ['chapeu-faixa', 'chapeu-fivela']);
+    // chapéu acompanha a cabeça: outro tamanho de cabeça -> chapéu escala junto (referência é a cabeça, não números fixos)
+    const ref1 = S('calibrado').referencia, mk = k => Acessorios.chapeuMago({ cx: 0, W: ref1.W * k, HH: ref1.HH * k, topo: -100.5, yBrow: -93.5 }, null).medidas; const a = mk(1), c2 = mk(1.5); out.escala_com_a_cabeca = (Math.abs(c2.abaLargura / a.abaLargura - 1.5) < 1e-6 && Math.abs(c2.copaAltura / a.copaAltura - 1.5) < 1e-6) ? 0 : 1;
+    // medidas pretendidas e consistência entre qualidades
+    const larg = (s, qq) => { const t = Object.assign({}, s); t.partes = s.partes.filter(ehChapeu); t.decalques = undefined; const cv = Pintor.renderizar(t, qq), d = dados(cv); let x0 = 1e9, x1 = -1; for (let i = 3; i < d.length; i += 4) if (d[i] > 128) { const px = ((i - 3) / 4) % cv.width; if (px < x0) x0 = px; if (px > x1) x1 = px; } return (x1 + 1 - x0) / cv.escala; };
+    const W = sC.referencia.W; out.abaLargura_em_W_por_qualidade = qs.map(qq => +(larg(sC, qq) / W).toFixed(3)); out.abaLargura_consistente = (Math.max.apply(null, out.abaLargura_em_W_por_qualidade) - Math.min.apply(null, out.abaLargura_em_W_por_qualidade) < 0.04) ? 0 : 1;
+    const m = sC.chapeu.medidas, mo = sO.chapeu.medidas; out.calibrado_na_faixa = (m.abaLargura / W >= 1.5 && m.abaLargura / W <= 2.0 && m.copaAltura / sC.referencia.HH <= 1.3 && m.copaBase / W <= 1.4) ? 0 : 1; out.original_fora_da_faixa = (mo.abaLargura / W > 2.0 && mo.copaBase / W > 1.4) ? 0 : 1;
+    // olhos: o original os cobre; o calibrado não
+    const olho = (cv, s) => { const ref = s.referencia, d = dados(cv), k = cv.escala; let n = 0; [[ref.cx - 7.6, ref.yOlho], [ref.cx + 7.6, ref.yOlho]].forEach(([x, y]) => { for (let dy = -2.5; dy <= 2.5; dy += 0.5) for (let dx = -2.5; dx <= 2.5; dx += 0.5) { const px = Math.round((x + dx + s.ox) * k), py = Math.round((y + dy + s.oy) * k), i = (py * cv.width + px) * 4; if (d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 215) n++; } }); return n; };
+    out.olhos_visiveis = { original: olho(cvs.O, sO), calibrado: olho(cvs.C, sC), sem_chapeu: olho(cvs.N, sN) }; out.olhos_ok = out.olhos_visiveis.original === 0 && out.olhos_visiveis.calibrado >= out.olhos_visiveis.sem_chapeu * 0.9 ? 0 : 1;
+    return out;
+  });
+  const depois = await hash(); ['corpo_original_vs_calibrado_px', 'corpo_calibrado_vs_semchapeu_px', 'abaixo_da_aba_calibrado_vs_semchapeu_px'].forEach(k => { if (res[k].alfa_px > 20 || res[k].cor_media > 4.5) res[k + '_FALHA'] = 1; }); res.lenhador_iara_inalterados = JSON.stringify(antes) === JSON.stringify(depois) ? 0 : 1;
+  console.log(JSON.stringify({ arquivos_alterados_vs_HEAD: arquivos, ...res }, null, 1)); console.log(erros.join('|') || 'sem erros'); await b.close();
+  let bad = false; Object.values(arquivos).forEach(v => { if (v) bad = true; });
+  ['mesma_contagem', 'anatomia_igual_sem_chapeu', 'indep_abaLarg', 'indep_abaCaida', 'indep_copaAlt', 'indep_inclinacao', 'indep_copaBase', 'indep_faixa', 'escala_com_a_cabeca', 'abaLargura_consistente', 'calibrado_na_faixa', 'original_fora_da_faixa', 'olhos_ok', 'lenhador_iara_inalterados'].forEach(k => { if (res[k] !== 0) bad = true; }); Object.keys(res).forEach(k => { if (/_FALHA$/.test(k)) bad = true; });
+  console.log(bad ? 'REGRESSÃO: falhas' : 'regressão ok'); process.exit(bad ? 1 : 0);
+})();
