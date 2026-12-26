@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iara: gate do cabelo (fase 4.5C)</title>
+<style>body{margin:0;background:#6fb55a;font-family:system-ui,sans-serif;color:#fff;text-align:center}canvas{max-width:99vw;background:#6fb55a}small{display:block;margin:4px 12px}label{margin:0 6px;white-space:nowrap}</style></head><body>
+<h3>Iara 4.5B (esq.) × alternativa de abertura do cabelo (dir.)</h3><small id="info">Gerando...</small>
+<div><b>Alternativa:</b> <label><input type="radio" name="g" value="original"> Original (4.5B)</label><label><input type="radio" name="g" value="A"> A conservadora</label><label><input type="radio" name="g" value="B"> B intermediária</label><label><input type="radio" name="g" value="C" checked> C mais aberta</label><br>
+<b>Vista:</b> <label><input type="radio" name="v" value="completa" checked> Completa</label><label><input type="radio" name="v" value="normal"> Tamanho normal (1x/1,4x/2x)</label><label><input type="radio" name="v" value="cabelo"> Cabelo</label><label><input type="radio" name="v" value="ombros"> Ombros e colo</label><label><input type="radio" name="v" value="bracos"> Braços</label>
+<label><input type="radio" name="q" value="padrao" checked> Padrão</label><label><input type="radio" name="q" value="alta"> Alta</label></div>
+<canvas id="c" width="1060" height="620"></canvas>
+<script src="../src/pintor.js"></script><script src="../src/pintor_partes.js"></script><script src="../src/anatomia.js"></script><script src="iara.js"></script><script src="iara_cabeca_f45b.js"></script><script src="iara_cabelo_gate_f45c.js"></script>
+<script>
+function desenhar(){
+  var g=document.querySelector('input[name=g]:checked').value,v=document.querySelector('input[name=v]:checked').value,q=document.querySelector('input[name=q]:checked').value,c=document.getElementById('c').getContext('2d'),t0=performance.now();
+  c.fillStyle='#6fb55a';c.fillRect(0,0,1060,620);
+  var sA=iaraCabeloGate45C(0,{gate:'original'}),sN=iaraCabeloGate45C(0,{gate:g}),rA=Pintor.renderizar(sA,{qualidade:q}),rN=Pintor.renderizar(sN,{qualidade:q});
+  function crop(s,r,reg,k,x,y){c.drawImage(r,(reg[0]+s.ox)*r.escala,(reg[1]+s.oy)*r.escala,reg[2]*r.escala,reg[3]*r.escala,x,y,reg[2]*k,reg[3]*k);}
+  if(v=='normal'){[1,1.4,2].forEach(function(k,i){var x=10+[0,150,380][i];c.drawImage(rA,x,20,rA.width/rA.escala*k,rA.height/rA.escala*k);c.drawImage(rN,x+530,20,rN.width/rN.escala*k,rN.height/rN.escala*k);});}
+  else{var R={completa:[[-44,-82,88,100],5.4],cabelo:[[-34,-80,68,44],7.2],ombros:[[-26,-56,52,24],9.5],bracos:[[-28,-50,56,30],8.8]}[v];crop(sA,rA,R[0],R[1],10,10);crop(sN,rN,R[0],R[1],530,10);}
+  document.getElementById('info').textContent='Alternativa '+g+' — renderizado em '+(performance.now()-t0).toFixed(0)+' ms ('+q+')';
+}
+document.querySelectorAll('input').forEach(function(r){r.addEventListener('change',desenhar)});desenhar();
+</script></body></html>
