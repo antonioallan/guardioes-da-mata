@@ -1,0 +1,34 @@
+// Ferramenta de desenvolvimento (fase 4.4.1): 4.4 × 4.4.1 (polimento dos reforços e costuras) — geral, botas, biqueira, calcanhar, presets, métricas dos painéis e desempenho. IMG=1 grava prototipo/comparacao_fase4_4f1_*.png.
+const { chromium } = require(process.env.PW || 'playwright-core'); const fs = require('fs');
+const ARQ = ['src/pintor.js', 'src/pintor_partes.js', 'src/anatomia.js', 'prototipo/lenhador.js', 'prototipo/lenhador_cabeca.js', 'prototipo/lenhador_tronco.js', 'prototipo/lenhador_bracos.js', 'prototipo/lenhador_maos.js', 'prototipo/lenhador_maos_f42e.js', 'prototipo/lenhador_composicao_f42e1.js', 'prototipo/lenhador_composicao_f42e2.js', 'prototipo/lenhador_composicao_f42e3.js', 'prototipo/lenhador_pernas.js', 'prototipo/lenhador_pernas_f42f1.js', 'prototipo/lenhador_integrado_f43.js', 'prototipo/lenhador_botas_f44.js', 'prototipo/lenhador_botas_f44f1.js'];
+(async () => {
+  const modos = (process.env.MODO || 'geral,botas,biqueira,calcanhar,presets').split(',');
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] }); const p = await (await b.newContext({ viewport: { width: 1800, height: 1000 } })).newPage(); const erros = []; p.on('pageerror', e => erros.push(e.message)); await p.goto('about:blank'); for (const f of ARQ) await p.addScriptTag({ content: fs.readFileSync(__dirname + '/../' + f, 'utf8') });
+  for (const modo of modos) {
+    const res = await p.evaluate(({ modo }) => {
+      document.body.style.margin = 0; document.body.innerHTML = '<canvas id="f" width="1800" height="1000"></canvas>'; const c = document.getElementById('f').getContext('2d'); c.fillStyle = '#6fb55a'; c.fillRect(0, 0, 1800, 1000); c.fillStyle = '#fff'; c.font = 'bold 15px sans-serif';
+      const q = { qualidade: 'alta' }, out = {}, PR = ['padrao', 'robusto', 'esguio'], A = pr => () => lenhadorBotas44(0, { corpo: CORPOS_PERNAS42F[pr || 'padrao'] }), N = pr => () => lenhadorBotas44F1(0, { corpo: CORPOS_PERNAS42F[pr || 'padrao'] });
+      function zoom(lista, reg, k, cols, y0) { lista.forEach(([n, fn], i) => { const s = fn(), cv = Pintor.renderizar(s, q), x = 6 + (i % cols) * (reg[2] * k + 10), y = (y0 || 24) + Math.floor(i / cols) * (reg[3] * k + 30); c.drawImage(cv, (reg[0] + s.ox) * cv.escala, (reg[1] + s.oy) * cv.escala, reg[2] * cv.escala, reg[3] * cv.escala, x, y, reg[2] * k, reg[3] * k); c.fillText(n, x + 2, y - 6); }); }
+      const AD = [['4.4 (antes)', A()], ['4.4.1 (depois)', N()]];
+      if (modo === 'geral') { AD.forEach(([n, fn], i) => { const s = fn(), cv = Pintor.renderizar(s, q), k = 3.4, x = 4 + i * 420; c.drawImage(cv, x, 24, cv.width / cv.escala * k, cv.height / cv.escala * k); c.fillText(n, x + 4, 16); const cn = Pintor.renderizar(fn(), { qualidade: 'padrao' }); c.drawImage(cn, 8 + i * 200, 500, cn.width / cn.escala * 1.4, cn.height / cn.escala * 1.4); c.drawImage(cn, 8 + i * 200 + 420, 500, cn.width / cn.escala, cn.height / cn.escala); }); c.fillText('tamanho normal (1,4x e 1x)', 8, 494); }
+      else if (modo === 'botas') zoom(AD, [-24, -18, 52, 24], 15, 1, 24);
+      else if (modo === 'biqueira') zoom(AD, [3, -10, 26, 16], 31, 1, 24);
+      else if (modo === 'calcanhar') zoom(AD, [-24, -14, 16, 18], 22, 2, 24);
+      else if (modo === 'presets') { PR.forEach((pr, i) => { [['4.4', A(pr)], ['4.4.1', N(pr)]].forEach(([n, fn], j) => { const s = fn(), cv = Pintor.renderizar(s, q), k = 2.3, x = 4 + (i * 2 + j) * 296; c.drawImage(cv, x, 24, cv.width / cv.escala * k, cv.height / cv.escala * k); c.fillText(n + ' ' + pr, x + 4, 16); const cn = Pintor.renderizar(fn(), { qualidade: 'padrao' }); c.drawImage(cn, 8 + (i * 2 + j) * 150, 420, cn.width / cn.escala * 1.1, cn.height / cn.escala * 1.1); }); }); zoom(PR.map(pr => ['4.4.1 ' + pr, N(pr)]), [-24, -18, 52, 24], 11, 3, 600); }
+      else if (modo === 'metricas') {
+        const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        function medir(fn, papel) { const render = f => { const s = fn(); s.decalques = undefined; f(s); const cv = Pintor.renderizar(s, { qualidade: 'alta' }); return { d: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, W: cv.width, H: cv.height, e: cv.escala }; };
+          const full = render(s => { s.partes = s.partes.filter(x => String(x.papel).startsWith('bota-')); }), pn = render(s => { s.partes = s.partes.filter(x => x.papel === papel); }), corpo = render(s => { s.partes = s.partes.filter(x => x.papel === 'bota-corpo'); }); let nP = 0, sP = 0, nB = 0, sB = 0, mn = 999; const edge = [];
+          for (let i = 0; i < full.d.length; i += 4) { const inP = pn.d[i + 3] > 200, inB = corpo.d[i + 3] > 200; if (inP) { nP++; const l = lum(full.d, i); sP += l; if (l < mn) mn = l; } else if (inB) { nB++; sB += lum(full.d, i); } }
+          // degrau de borda: |L(dentro, a 1 unidade da borda) − L(fora)| médio, amostrando pares de pixels vizinhos na direção horizontal
+          const W = full.W, st = Math.round(full.e * 1.0); let ns = 0, ss = 0; for (let y = 0; y < full.H; y++) for (let x = st; x < W - st; x++) { const i = (y * W + x) * 4, a = pn.d[i + 3] > 200, a2 = pn.d[(y * W + x + st) * 4 + 3] > 200; if (a !== a2 && corpo.d[i + 3] > 200 && corpo.d[(y * W + x + st) * 4 + 3] > 200) { ns++; ss += Math.abs(lum(full.d, i) - lum(full.d, (y * W + x + st) * 4)); } }
+          return { luminancia_painel: Math.round(sP / nP), luminancia_corpo_ao_redor: Math.round(sB / nB), minimo_do_painel: Math.round(mn), diferenca: Math.round(sP / nP - sB / nB), degrau_de_borda: +(ss / Math.max(1, ns)).toFixed(1) }; }
+        ['bota-biqueira', 'bota-calcanhar'].forEach(pp => { out[pp] = { '4.4': medir(A(), pp), '4.4.1': medir(N(), pp) }; });
+      } else if (modo === 'perf') { const V = []; PR.forEach(pr => { V.push(['4.4 ' + pr, A(pr)]); V.push(['4.4.1 ' + pr, N(pr)]); }); const best = {}; ['desempenho', 'padrao', 'alta'].forEach(ql => { best[ql] = {}; V.forEach(([n, fn]) => { best[ql][n] = 1e9; Pintor.renderizar(fn(), { qualidade: ql }); }); for (let r = 0; r < 9; r++) V.forEach(([n, fn]) => { const t = performance.now(); Pintor.renderizar(fn(), { qualidade: ql }); best[ql][n] = Math.min(best[ql][n], performance.now() - t); }); V.forEach(([n]) => { best[ql][n] = Math.round(best[ql][n]); }); }); out.minimos_render_ms = best; out.partes = { '4.4': lenhadorBotas44(0, {}).partes.length, '4.4.1': lenhadorBotas44F1(0, {}).partes.length }; }
+      return out;
+    }, { modo });
+    const j = await p.evaluate(() => document.getElementById('f').toDataURL('image/png')), dest = process.env.IMG ? __dirname + '/../prototipo/comparacao_fase4_4f1_' + modo + '.png' : '/tmp/shots/f44f1-' + modo + '.png';
+    fs.writeFileSync(dest, Buffer.from(j.split(',')[1], 'base64')); console.log(modo, JSON.stringify(res));
+  }
+  console.log(erros.join('|') || 'sem erros'); await b.close();
+})();
